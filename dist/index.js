@@ -28974,6 +28974,9 @@ function InspectorFanCover({ game, className }) {
 }
 function InspectorGameCover({ game, onOpen }) {
     const artworkVersion = useArtworkVersion();
+    // The cover last shown: kept under the next game's until that one has loaded, so a fast scroll never shows the
+    // empty (black) frame between them.
+    const lastShown = SP_REACT.useRef('');
     const [soundtrackArtTick, setSoundtrackArtTick] = SP_REACT.useState(0);
     SP_REACT.useEffect(() => {
         if (!game.isSoundtrack || cardArtMemo.get(game.appId)?.square)
@@ -29023,7 +29026,8 @@ function InspectorGameCover({ game, onOpen }) {
                 return;
             }
         }
-        setPosterState((st) => (st.appId === game.appId ? { ...st, loaded: true } : st));
+        lastShown.current = loaded;
+        setPosterState((st) => (st.appId === game.appId && !st.loaded ? { ...st, loaded: true } : st));
         setCachedCoverUrl(game.appId, loaded);
     };
     const handlePosterError = (e) => {
@@ -29121,10 +29125,12 @@ function InspectorGameCover({ game, onOpen }) {
             e.preventDefault();
             e.stopPropagation();
             onOpen(e.currentTarget);
-        }, className: 'sgl-poster-wrapper sgl-poster-square', style: onOpen ? { cursor: 'pointer' } : undefined, children: isPosterAvailable ? (SP_JSX.jsx("img", { src: posterSrc, alt: game.name, className: "sgl-poster-img", onLoad: handlePosterLoad, onError: handlePosterError, style: {
+        }, className: 'sgl-poster-wrapper sgl-poster-square', style: onOpen ? { cursor: 'pointer' } : undefined, children: isPosterAvailable ? ([!isPosterLoaded && lastShown.current && lastShown.current !== posterSrc && SP_JSX.jsx("img", { src: lastShown.current, alt: "", "aria-hidden": "true", className: "sgl-poster-img", style: { position: 'absolute', inset: 0, opacity: 1, transition: 'none' } }, "under"), SP_JSX.jsx("img", { src: posterSrc, alt: game.name, className: "sgl-poster-img", decoding: "async", ref: (el) => { if (el && el.complete && el.naturalWidth > 0 && !isPosterLoaded) handlePosterLoad({ currentTarget: el }); }, onLoad: handlePosterLoad, onError: handlePosterError, style: {
                 opacity: isPosterLoaded ? 1 : 0,
                 transition: 'opacity 0.15s ease',
-            } }, `${game.appId}|${posterSrc}`)) : (SP_JSX.jsxs("div", { className: "sgl-poster-fallback", children: [bgSrc && (SP_JSX.jsx("img", { src: bgSrc, alt: "", className: "sgl-poster-fallback-bg", onError: handleBgError }, bgSrc)), SP_JSX.jsx("div", { className: "sgl-poster-fallback-overlay" }), SP_JSX.jsx("div", { className: "sgl-poster-fallback-content", children: isLogoAvailable ? (SP_JSX.jsx("img", { src: logoSrc, alt: game.name, className: "sgl-poster-fallback-logo", onError: handleLogoError }, logoSrc)) : isBannerAvailable ? (SP_JSX.jsx("img", { src: bannerSrc, alt: game.name, className: "sgl-poster-fallback-banner", onError: handleBannerError }, bannerSrc)) : (SP_JSX.jsx("div", { className: "sgl-poster-fallback-title", children: game.name })) })] })) }));
+                position: 'relative',
+                zIndex: 1,
+            } }, `${game.appId}|${posterSrc}`)]) : (SP_JSX.jsxs("div", { className: "sgl-poster-fallback", children: [bgSrc && (SP_JSX.jsx("img", { src: bgSrc, alt: "", className: "sgl-poster-fallback-bg", onError: handleBgError }, bgSrc)), SP_JSX.jsx("div", { className: "sgl-poster-fallback-overlay" }), SP_JSX.jsx("div", { className: "sgl-poster-fallback-content", children: isLogoAvailable ? (SP_JSX.jsx("img", { src: logoSrc, alt: game.name, className: "sgl-poster-fallback-logo", onError: handleLogoError }, logoSrc)) : isBannerAvailable ? (SP_JSX.jsx("img", { src: bannerSrc, alt: game.name, className: "sgl-poster-fallback-banner", onError: handleBannerError }, bannerSrc)) : (SP_JSX.jsx("div", { className: "sgl-poster-fallback-title", children: game.name })) })] })) }));
 }
 function CollectionInspectorView({ collection, accent, onOpenCollection, onCustomizeCollection, }) {
     const currentSettings = useSettings();
