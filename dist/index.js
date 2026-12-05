@@ -33240,72 +33240,105 @@ body.LargeText .sgl-root .sgl-insp-col-card,
     background: rgba(255, 255, 255, 0.15) !important;
     color: #fff !important;
 }
-/* Shattered Home: the tabs as a glass pill (Steam-wide status bar sits top-right, so the header leaves room for it
-   and Glance's own status is not drawn). */
-.sgl-root .sgl-header {
+/* Shattered Home: the tabs as a glass pill matching Shattered Home's status bar pill (top-right): the same 32px height,
+   glass, border, 15px bold type and centre line (20px from the top). The header is just tall enough to hold it, so the
+   rest of the Library sits below it; its right side is left free for the status bar, and Glance's own status is not drawn. */
+html body .sgl-root.sgl-root.sgl-root .sgl-header {
     background: transparent !important;
     border-bottom: none !important;
     backdrop-filter: none !important;
-    height: ${d(50)} !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    max-height: 44px !important;
+    padding-top: 0 !important;
+    padding-bottom: 4px !important;
+    box-sizing: border-box !important;
+    align-items: center !important;
 }
-.sgl-root.sgl-top-tabs .sgl-header,
-.sgl-root.sgl-has-status-bar .sgl-header,
-.sgl-root.sgl-top-tabs.sgl-has-status-bar .sgl-header {
-    padding-left: ${d(18)} !important;
-    padding-right: ${d(300)} !important;
+html body .sgl-root.sgl-root.sgl-root.sgl-top-tabs .sgl-header,
+html body .sgl-root.sgl-root.sgl-root.sgl-has-status-bar .sgl-header,
+html body .sgl-root.sgl-root.sgl-root.sgl-top-tabs.sgl-has-status-bar .sgl-header {
+    padding-left: 18px !important;
+    padding-right: 320px !important;
+    gap: 12px !important;
 }
 .sgl-top-status,
 .sgl-topbar-status { display: none !important; }
-.sgl-root .sgl-tabs-container {
+html body .sgl-root.sgl-root.sgl-root .sgl-brand { font-size: 15px !important; letter-spacing: .06em !important; flex: 0 0 auto !important; overflow: visible !important; }
+html body .sgl-root.sgl-root.sgl-root .sgl-tabs-container {
     flex: 0 1 auto !important;
     width: auto !important;
-    gap: ${d(6)} !important;
-    padding: ${d(4)} ${d(6)} !important;
+    box-sizing: border-box !important;
+    height: 32px !important;
+    gap: 6px !important;
+    padding: 0 4px !important;
     border-radius: 999px !important;
-    background: rgba(255, 255, 255, 0.08) !important;
-    border: 1px solid rgba(255, 255, 255, 0.14) !important;
-    backdrop-filter: blur(20px) !important;
-    box-shadow: 0 ${d(10)} ${d(26)} ${d(-14)} rgba(0, 0, 0, 0.9) !important;
+    background: rgba(12, 16, 22, 0.4) !important;
+    border: 1px solid rgba(255, 255, 255, 0.18) !important;
+    backdrop-filter: blur(12px) !important;
 }
-.sgl-root .sgl-tabs {
-    gap: ${d(4)} !important;
+html body .sgl-root.sgl-root.sgl-root .sgl-tabs {
+    gap: 2px !important;
     padding: 0 !important;
+    height: 100% !important;
+    align-items: center !important;
 }
-.sgl-root .sgl-tab {
-    padding: ${d(7)} ${d(13)} !important;
+html body .sgl-root.sgl-root.sgl-root .sgl-tab {
+    height: 24px !important;
+    padding: 0 10px !important;
     border-radius: 999px !important;
-    color: rgba(255, 255, 255, 0.68) !important;
+    color: rgba(255, 255, 255, 0.72) !important;
     background: transparent !important;
     transition: background-color 0.18s ease, color 0.18s ease !important;
 }
-.sgl-root .sgl-tab.active {
+html body .sgl-root.sgl-root.sgl-root .sgl-tab-label {
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    letter-spacing: .05em !important;
+}
+html body .sgl-root.sgl-root.sgl-root .sgl-tab.active {
     background: rgba(255, 255, 255, 0.16) !important;
     color: #ffffff !important;
 }
-.sgl-root .sgl-tab.focused,
-.sgl-root .sgl-tab:focus-visible {
+html body .sgl-root.sgl-root.sgl-root .sgl-tab.focused,
+html body .sgl-root.sgl-root.sgl-root .sgl-tab:focus-visible {
     background: #ffffff !important;
     color: #0b0f17 !important;
 }
-.sgl-root .sgl-tab-line { display: none !important; }
-.sgl-root .sgl-tab.focused .sgl-tab-count,
-.sgl-root .sgl-tab:focus-visible .sgl-tab-count {
+html body .sgl-root.sgl-root.sgl-root .sgl-tab-line { display: none !important; }
+html body .sgl-root.sgl-root.sgl-root .sgl-tab-count {
+    height: 16px !important;
+    min-height: 16px !important;
+    max-height: 16px !important;
+    font-size: 10.5px !important;
+    padding: 0 6px !important;
+    border-radius: 999px !important;
+}
+html body .sgl-root.sgl-root.sgl-root .sgl-tab.focused .sgl-tab-count,
+html body .sgl-root.sgl-root.sgl-root .sgl-tab:focus-visible .sgl-tab-count {
     background: rgba(11, 15, 23, 0.12) !important;
     color: #0b0f17 !important;
 }
-.sgl-root .sgl-bumper-badge {
+html body .sgl-root.sgl-root.sgl-root .sgl-bumper-badge {
     border-radius: 999px !important;
-    min-width: ${d(26)} !important;
-    height: ${d(20)} !important;
-    max-height: ${d(20)} !important;
+    min-width: 26px !important;
+    height: 22px !important;
+    max-height: 22px !important;
+    font-size: 10px !important;
+    padding: 0 6px !important;
 }
-.sgl-root .sgl-header .sgl-sort-btn {
+html body .sgl-root.sgl-root.sgl-root .sgl-header .sgl-sort-btn {
+    box-sizing: border-box !important;
+    height: 32px !important;
+    padding: 0 14px !important;
     border-radius: 999px !important;
-    padding: ${d(6)} ${d(12)} !important;
-    background: rgba(255, 255, 255, 0.08) !important;
-    border-color: rgba(255, 255, 255, 0.14) !important;
-    backdrop-filter: blur(20px) !important;
+    font-size: 15px !important;
+    font-weight: 700 !important;
+    background: rgba(12, 16, 22, 0.4) !important;
+    border: 1px solid rgba(255, 255, 255, 0.18) !important;
+    backdrop-filter: blur(12px) !important;
 }
+html body .sgl-root.sgl-root.sgl-root .sgl-header-info { font-size: 13px !important; }
 `;
 
 /**
