@@ -22311,8 +22311,7 @@ function libraryAppsForSearch() {
         const store = globalThis.collectionStore;
         take(store?.allAppsCollection?.allApps);
         take(store?.deckDesktopApps?.allApps);
-        if (seen.size === 0)
-            take(globalThis.appStore?.allApps);
+        take(globalThis.appStore?.allApps); // also tools (Proton, runtimes, dedicated servers) and soundtracks
     }
     catch {
         // nothing
@@ -22325,8 +22324,10 @@ function libraryAppsForSearch() {
             return false;
         }
     };
-    return [...seen.values()].filter((a) => !hidden(a.appid)).map((a) => ({ kind: 'app', appId: a.appid, name: String(a.display_name ?? ''), gameId: typeof a.gameid === 'string' ? a.gameid : (typeof a.m_gameid === 'string' ? a.m_gameid : null), installed: a.installed !== false, lastPlayed: Number(a.rt_last_time_played) || 0 }));
+    return [...seen.values()].filter((a) => !hidden(a.appid)).map((a) => ({ kind: 'app', appId: a.appid, name: String(a.display_name ?? ''), gameId: typeof a.gameid === 'string' ? a.gameid : (typeof a.m_gameid === 'string' ? a.m_gameid : null), installed: a.installed !== false, lastPlayed: Number(a.rt_last_time_played) || 0, appType: Number(a.app_type) || 0 }));
 }
+/** Steam's app types (EAppType): what goes in which section of the results. */
+const APP_TYPE = { game: 1, application: 2, tool: 4, demo: 8, dlc: 32, video: 2048, music: 8192, shortcut: 1073741824 };
 const searchFold = (text) => String(text).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 /** How well a name matches the words typed: 0 starts with them, 1 a word starts with them, 2 has them all; null none. */
 function searchScore(name, q) {
@@ -22418,7 +22419,7 @@ function SearchTile({ item, first, onFocused, onChosen }) {
             ] }) });
 }
 const SEARCH_CSS = `
-.sh-s-scroll { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; padding: 48px 56px 64px; box-sizing: border-box; }
+.sh-s-scroll { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; padding: 30px 56px 420px; box-sizing: border-box; }
 .sh-s-kicker { font-size: 13px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; opacity: .6; }
 .sh-s-barrow { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
 .sh-s-bar { flex: 1; max-width: 860px; display: flex; align-items: center; gap: 14px; padding: 4px 10px 4px 24px; border-radius: 999px; background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.16); backdrop-filter: blur(20px); transition: background-color 160ms ease, box-shadow 160ms ease, transform 160ms ease; }
@@ -22429,7 +22430,7 @@ const SEARCH_CSS = `
 .sh-s-field input { color: #fff !important; font-size: 26px !important; font-weight: 600 !important; padding: 12px 0 !important; width: 100% !important; caret-color: #fff; }
 .sh-s-field input::placeholder { color: rgba(255,255,255,.45) !important; }
 .sh-s-hint { font-size: 14px; opacity: .55; white-space: nowrap; }
-.sh-s-section { margin-top: 26px; font-size: 15px; font-weight: 700; letter-spacing: .04em; opacity: .78; display: flex; align-items: baseline; gap: 10px; }
+.sh-s-section { margin-top: 18px; font-size: 15px; font-weight: 700; letter-spacing: .04em; opacity: .78; display: flex; align-items: baseline; gap: 10px; }
 .sh-s-section span { font-weight: 600; opacity: .6; font-size: 13px; }
 .sh-s-pills { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .sh-s-pill { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font-size: 15px; font-weight: 600; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(14px); color: #fff; transition: background-color 160ms ease, color 160ms ease, transform 160ms ease; }
@@ -22462,9 +22463,21 @@ function SearchPage() {
     const appIds = SP_REACT.useMemo(() => new Set(appsCollection ? collectionApps(appsCollection).map((a) => a.appId) : []), [appsCollection]);
     const q = query.trim();
     const matches = SP_REACT.useMemo(() => (q ? rankSearch(library, q, 60) : []), [library, q]);
-    const appHits = matches.filter((a) => appIds.has(a.appId)).slice(0, SEARCH_COLUMNS).map((a) => ({ ...a, launch: true }));
-    const gameHits = matches.filter((a) => !appIds.has(a.appId)).slice(0, SEARCH_COLUMNS * 3);
-    const recentlyPlayed = SP_REACT.useMemo(() => library.filter((a) => a.lastPlayed > 0 && !appIds.has(a.appId)).sort((x, y) => y.lastPlayed - x.lastPlayed).slice(0, SEARCH_COLUMNS), [library, appIds]);
+    // Games first; then apps (the Apps collection, Steam applications and videos) and soundtracks; the Store; and last
+    // programs (Steam's tools: Proton, runtimes, dedicated servers).
+    const sectionOf = (a) => {
+        if (appIds.has(a.appId) || a.appType === APP_TYPE.application || a.appType === APP_TYPE.video || a.appType === APP_TYPE.music)
+            return 'apps';
+        if (a.appType === APP_TYPE.tool)
+            return 'programs';
+        if (a.appType === APP_TYPE.dlc)
+            return null;
+        return 'games';
+    };
+    const gameHits = matches.filter((a) => sectionOf(a) === 'games').slice(0, SEARCH_COLUMNS * 3);
+    const appHits = matches.filter((a) => sectionOf(a) === 'apps').slice(0, SEARCH_COLUMNS * 2).map((a) => (appIds.has(a.appId) ? { ...a, launch: true } : a));
+    const programHits = matches.filter((a) => sectionOf(a) === 'programs').slice(0, SEARCH_COLUMNS * 2);
+    const recentlyPlayed = SP_REACT.useMemo(() => library.filter((a) => a.lastPlayed > 0 && !appIds.has(a.appId) && (a.appType === 0 || a.appType === APP_TYPE.game || a.appType === APP_TYPE.demo || a.appType === APP_TYPE.shortcut)).sort((x, y) => y.lastPlayed - x.lastPlayed).slice(0, SEARCH_COLUMNS), [library, appIds]);
     // The Store, a moment after typing stops.
     const [store, setStore] = SP_REACT.useState({ q: '', items: [], state: 'idle' });
     SP_REACT.useEffect(() => {
@@ -22488,6 +22501,22 @@ function SearchPage() {
         }, 450);
         return () => { live = false; clearTimeout(timer); };
     }, [q]);
+    // Open like Steam's own search page: the bar focused and the on-screen keyboard up (it covers the lower half, so the
+    // page keeps its first results in the top half).
+    const pageRef = SP_REACT.useRef(null);
+    SP_REACT.useEffect(() => {
+        const timer = setTimeout(() => {
+            try {
+                const input = pageRef.current?.querySelector('.sh-s-field input');
+                input?.focus?.();
+                globalThis.SteamClient?.URL?.ExecuteSteamURL?.('steam://open/keyboard');
+            }
+            catch (error) {
+                console.warn(`${LOG_PREFIX} Search: could not open the keyboard`, error);
+            }
+        }, 350);
+        return () => clearTimeout(timer);
+    }, []);
     const remember = () => {
         if (q.length < 2)
             return;
@@ -22516,7 +22545,7 @@ function SearchPage() {
                 return;
             box.scrollLeft = 0;
             const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
-            const target = Math.max(0, Math.min(box.scrollTop + ((r.top + r.height / 2) - (b.top + b.height * 0.55)) / ((b.height / box.clientHeight) || 1), box.scrollHeight - box.clientHeight));
+            const target = Math.max(0, Math.min(box.scrollTop + ((r.top + r.height / 2) - (b.top + b.height * 0.3)) / ((b.height / box.clientHeight) || 1), box.scrollHeight - box.clientHeight));
             if (Math.abs(box.scrollTop - target) > 2)
                 box.scrollTo({ top: target, left: 0, behavior: 'smooth' });
         };
@@ -22543,15 +22572,17 @@ function SearchPage() {
     };
     const body = q
         ? SP_JSX.jsxs(SP_JSX.Fragment, { children: [
-                appHits.length > 0 && section('Apps', appHits.length),
-                appHits.length > 0 && grid(appHits, 'a'),
-                gameHits.length > 0 && section('Your library', gameHits.length),
+                gameHits.length > 0 && section('Games', gameHits.length),
                 gameHits.length > 0 && grid(gameHits, 'l'),
-                appHits.length === 0 && gameHits.length === 0 && SP_JSX.jsx("div", { className: "sh-s-note", children: `Nothing in your library matches “${q}”.` }),
+                appHits.length > 0 && section('Apps and soundtracks', appHits.length),
+                appHits.length > 0 && grid(appHits, 'a'),
+                appHits.length === 0 && gameHits.length === 0 && programHits.length === 0 && SP_JSX.jsx("div", { className: "sh-s-note", children: `Nothing in your library matches “${q}”.` }),
                 q.length >= 2 && section('Steam Store', store.state === 'done' && store.q === q ? store.items.length : undefined),
                 q.length >= 2 && (store.state === 'done' && store.q === q
                     ? (store.items.length ? grid(store.items, 's') : SP_JSX.jsx("div", { className: "sh-s-note", children: "No Store results." }))
                     : SP_JSX.jsx("div", { className: "sh-s-note", children: store.state === 'failed' ? 'The Store could not be reached.' : 'Searching the Store…' })),
+                programHits.length > 0 && section('Programs', programHits.length),
+                programHits.length > 0 && grid(programHits, 'g'),
             ] })
         : SP_JSX.jsxs(SP_JSX.Fragment, { children: [
                 recents.length > 0 && SP_JSX.jsxs("div", { className: "sh-s-section", children: ["Recent searches", SP_JSX.jsx("span", { children: "X removes one" })] }),
@@ -22563,7 +22594,7 @@ function SearchPage() {
     return SP_JSX.jsx(FitCanvas, { children: SP_JSX.jsxs("div", { className: "sh-apps sh-search", children: [SP_JSX.jsx("style", { children: APPS_CSS + SEARCH_CSS }), SP_JSX.jsx(NoSteamTopBar, {}),
             SP_JSX.jsx("div", { className: `sh-apps-bg${bg ? ' on' : ''}`, style: bg ? { backgroundImage: `url("${bg}")` } : undefined }),
             SP_JSX.jsx("div", { className: "sh-apps-veil" }),
-            SP_JSX.jsx("div", { className: "sh-s-scroll", ref: scrollRef, onScroll: (e) => { if (e.currentTarget.scrollLeft) e.currentTarget.scrollLeft = 0; }, children: SP_JSX.jsxs(DFL.Focusable, { "flow-children": "column", children: [
+            SP_JSX.jsx("div", { className: "sh-s-scroll", ref: (el) => { scrollRef.current = el; pageRef.current = el; }, onScroll: (e) => { if (e.currentTarget.scrollLeft) e.currentTarget.scrollLeft = 0; }, children: SP_JSX.jsxs(DFL.Focusable, { "flow-children": "column", children: [
                         SP_JSX.jsx("div", { className: "sh-s-kicker", children: "Search" }),
                         SP_JSX.jsxs(DFL.Focusable, { className: "sh-s-barrow", "flow-children": "row", onButtonDown: blockUp, children: [
                                 SP_JSX.jsxs("div", { className: "sh-s-bar", children: [SP_JSX.jsx(SearchIcon2, {}), SP_JSX.jsx("div", { className: "sh-s-field", children: SP_JSX.jsx(DFL.TextField, { value: query, placeholder: 'Games, apps, the Store…', onChange: (e) => setQuery(e?.target?.value ?? ''), onFocus: toTop, onKeyDown: (e) => { if (e?.key === 'Enter') remember(); }, focusOnMount: true, bShowClearAction: true }) })] }),
