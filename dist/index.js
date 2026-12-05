@@ -22395,6 +22395,56 @@ async function searchSteamStore(q) {
         return { kind: 'store', appId: i.id, name: String(i.name ?? ''), price, owned, arts: [`${cdn}/header.jpg`, `https://cdn.cloudflare.steamstatic.com/steam/apps/${i.id}/header.jpg`, i.tiny_image].filter(Boolean) };
     });
 }
+/** Your Steam friends for Search: name, big avatar, status (in a game, online, away, offline). */
+function friendsForSearch() {
+    try {
+        const list = globalThis.friendStore?.allFriends;
+        if (!Array.isArray(list))
+            return [];
+        return list.map((f) => {
+            const persona = f.persona ?? {};
+            const personaState = Number(persona.m_ePersonaState) || 0;
+            const gameAppId = Number(persona.m_unGamePlayedAppID) || 0;
+            const game = typeof persona.m_strGameExtraInfo === 'string' ? persona.m_strGameExtraInfo : '';
+            const state = gameAppId > 0 || game ? 'ingame' : personaState === 0 ? 'offline' : personaState === 3 || personaState === 4 ? 'away' : 'online';
+            return {
+                kind: 'friend',
+                appId: 0,
+                steamId: String(f.steamid64 ?? ''),
+                name: String(f.display_name ?? persona.m_strPlayerName ?? ''),
+                avatar: persona.avatar_url_full || persona.avatar_url_medium || null,
+                state,
+                status: state === 'ingame' ? (game || String(f.localized_online_status ?? 'In game')) : String(f.localized_online_status ?? (state === 'offline' ? 'Offline' : 'Online')),
+                // For ranking ties: in a game, then online, then away, then offline.
+                lastPlayed: { ingame: 3, online: 2, away: 1, offline: 0 }[state],
+            };
+        }).filter((f) => f.steamId && f.name);
+    }
+    catch {
+        return [];
+    }
+}
+function openFriendProfile(steamId) {
+    try {
+        DFL.Navigation.NavigateToSteamWeb(`https://steamcommunity.com/profiles/${steamId}`);
+    }
+    catch (error) {
+        console.warn(`${LOG_PREFIX} Search: could not open the profile`, error);
+    }
+}
+function FriendSearchTile({ item, onFocused, onChosen }) {
+    const ref = SP_REACT.useRef(null);
+    const open = () => { onChosen?.(); openFriendProfile(item.steamId); };
+    return SP_JSX.jsx(DFL.Focusable, { ref, className: `sh-s-tile sh-s-friend sh-s-${item.state}`, focusClassName: "sh-s-focus", noFocusRing: true, onFocus: (e) => onFocused?.(item, item.avatar, ref.current ?? e?.currentTarget), onActivate: open, onClick: open, onOKActionDescription: 'Profile', children: SP_JSX.jsxs(SP_JSX.Fragment, { children: [
+                SP_JSX.jsxs("div", { className: "sh-s-box", children: [
+                        item.avatar ? SP_JSX.jsx("img", { className: "sh-s-art", src: item.avatar, alt: "", draggable: false }) : SP_JSX.jsx("div", { className: "sh-s-name", children: (item.name[0] ?? '?').toUpperCase() }),
+                        SP_JSX.jsx("div", { className: "sh-s-shine" }),
+                        SP_JSX.jsx("div", { className: "sh-s-dot" }),
+                    ] }),
+                SP_JSX.jsx("div", { className: "sh-s-label", children: item.name }),
+                SP_JSX.jsx("div", { className: "sh-s-sub", children: item.status }),
+            ] }) });
+}
 function SearchIcon2() {
     return SP_JSX.jsxs("svg", { viewBox: "0 0 24 24", width: "1em", height: "1em", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", "aria-hidden": "true", children: [SP_JSX.jsx("circle", { cx: "10.5", cy: "10.5", r: "6.5" }), SP_JSX.jsx("path", { d: "M15.5 15.5L20 20" })] });
 }
@@ -22462,6 +22512,16 @@ const SEARCH_CSS = `
 .sh-s-tile.sh-s-focus .sh-s-box { transform: scale(1.08); box-shadow: 0 0 0 3px #fff, 0 0 34px 4px var(--sh-glow), 0 22px 44px -14px rgba(0,0,0,.95); }
 .sh-s-tile.sh-s-focus .sh-s-shine { opacity: 1; }
 .sh-s-tile.sh-s-focus .sh-s-label { opacity: 1; }
+.sh-s-friend .sh-s-box { border-radius: 50%; border-width: 3px; }
+.sh-s-friend.sh-s-ingame .sh-s-box { border-color: #8bc53f; }
+.sh-s-friend.sh-s-online .sh-s-box { border-color: #57cbde; }
+.sh-s-friend.sh-s-away .sh-s-box { border-color: rgba(87,203,222,.5); }
+.sh-s-friend.sh-s-offline .sh-s-box { border-color: rgba(255,255,255,.18); }
+.sh-s-friend.sh-s-offline .sh-s-art { filter: grayscale(.7) brightness(.8); }
+.sh-s-friend.sh-s-focus .sh-s-box { box-shadow: 0 0 0 3px #fff, 0 22px 44px -14px rgba(0,0,0,.95); }
+.sh-s-friend .sh-s-name { font-size: 44px; border-radius: 50%; }
+.sh-s-sub { font-size: 12px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .5; margin-top: -6px; padding: 0 4px; }
+.sh-s-ingame .sh-s-sub { color: #a8dd5c; opacity: .9; }
 .sh-s-note { margin-top: 14px; font-size: 16px; opacity: .6; }
 .sh-s-empty { margin: 12vh auto 0; max-width: 560px; text-align: center; font-size: 18px; line-height: 1.5; opacity: .75; }
 `;
@@ -22470,6 +22530,7 @@ function SearchPage() {
     const [query, setQuery] = SP_REACT.useState('');
     const [recents, setRecents] = SP_REACT.useState(loadRecentSearches);
     const library = SP_REACT.useMemo(libraryAppsForSearch, []);
+    const friends = SP_REACT.useMemo(friendsForSearch, []);
     const appIds = SP_REACT.useMemo(() => new Set(appsCollection ? collectionApps(appsCollection).map((a) => a.appId) : []), [appsCollection]);
     const q = query.trim();
     const matches = SP_REACT.useMemo(() => (q ? rankSearch(library, q, 60) : []), [library, q]);
@@ -22487,6 +22548,7 @@ function SearchPage() {
     const gameHits = matches.filter((a) => sectionOf(a) === 'games').slice(0, SEARCH_COLUMNS * 3);
     const appHits = matches.filter((a) => sectionOf(a) === 'apps').slice(0, SEARCH_COLUMNS * 2).map((a) => (appIds.has(a.appId) ? { ...a, launch: true } : a));
     const programHits = matches.filter((a) => sectionOf(a) === 'programs').slice(0, SEARCH_COLUMNS * 2);
+    const friendHits = SP_REACT.useMemo(() => (q ? rankSearch(friends, q, SEARCH_COLUMNS * 2) : []), [friends, q]);
     const recentlyPlayed = SP_REACT.useMemo(() => library.filter((a) => a.lastPlayed > 0 && !appIds.has(a.appId) && (a.appType === 0 || a.appType === APP_TYPE.game || a.appType === APP_TYPE.demo || a.appType === APP_TYPE.shortcut)).sort((x, y) => y.lastPlayed - x.lastPlayed).slice(0, SEARCH_COLUMNS), [library, appIds]);
     // The Store, a moment after typing stops.
     const [store, setStore] = SP_REACT.useState({ q: '', items: [], state: 'idle' });
@@ -22571,7 +22633,7 @@ function SearchPage() {
         const rows = [];
         for (let i = 0; i < items.length; i += per)
             rows.push(items.slice(i, i + per));
-        return SP_JSX.jsx(DFL.Focusable, { className: "sh-s-grid", "flow-children": "column", children: rows.map((row, r) => SP_JSX.jsx(DFL.Focusable, { className: `sh-s-row${wide ? ' sh-s-row-wide' : ''}`, "flow-children": "row", navEntryPreferPosition: NAV_MAINTAIN_X, children: row.map((item, i) => SP_JSX.jsx(SearchTile, { item, first: firstFocus && r === 0 && i === 0, onFocused: onTile, onChosen: remember }, `${key}${item.appId}`)) }, r)) }, key);
+        return SP_JSX.jsx(DFL.Focusable, { className: "sh-s-grid", "flow-children": "column", children: rows.map((row, r) => SP_JSX.jsx(DFL.Focusable, { className: `sh-s-row${wide ? ' sh-s-row-wide' : ''}`, "flow-children": "row", navEntryPreferPosition: NAV_MAINTAIN_X, children: row.map((item, i) => item.kind === 'friend' ? SP_JSX.jsx(FriendSearchTile, { item, onFocused: onTile, onChosen: remember }, `${key}${item.steamId}`) : SP_JSX.jsx(SearchTile, { item, first: firstFocus && r === 0 && i === 0, onFocused: onTile, onChosen: remember }, `${key}${item.appId}`)) }, r)) }, key);
     };
     const section = (title, count) => SP_JSX.jsxs("div", { className: "sh-s-section", children: [title, count !== undefined && SP_JSX.jsx("span", { children: count })] });
     const blockUp = (evt) => {
@@ -22586,7 +22648,9 @@ function SearchPage() {
                 gameHits.length > 0 && grid(gameHits, 'l'),
                 appHits.length > 0 && section('Apps and soundtracks', appHits.length),
                 appHits.length > 0 && grid(appHits, 'a'),
-                appHits.length === 0 && gameHits.length === 0 && programHits.length === 0 && SP_JSX.jsx("div", { className: "sh-s-note", children: `Nothing in your library matches “${q}”.` }),
+                friendHits.length > 0 && section('Friends', friendHits.length),
+                friendHits.length > 0 && grid(friendHits, 'f'),
+                appHits.length === 0 && gameHits.length === 0 && programHits.length === 0 && friendHits.length === 0 && SP_JSX.jsx("div", { className: "sh-s-note", children: `Nothing in your library matches “${q}”.` }),
                 q.length >= 2 && section('Steam Store', store.state === 'done' && store.q === q ? store.items.length : undefined),
                 q.length >= 2 && (store.state === 'done' && store.q === q
                     ? (store.items.length ? grid(store.items, 's') : SP_JSX.jsx("div", { className: "sh-s-note", children: "No Store results." }))
@@ -22607,7 +22671,7 @@ function SearchPage() {
             SP_JSX.jsx("div", { className: "sh-s-scroll", ref: (el) => { scrollRef.current = el; pageRef.current = el; }, onScroll: (e) => { if (e.currentTarget.scrollLeft) e.currentTarget.scrollLeft = 0; }, children: SP_JSX.jsxs(DFL.Focusable, { "flow-children": "column", children: [
                         SP_JSX.jsx("div", { className: "sh-s-kicker", children: "Search" }),
                         SP_JSX.jsxs(DFL.Focusable, { className: "sh-s-barrow", "flow-children": "row", onButtonDown: blockUp, children: [
-                                SP_JSX.jsxs("div", { className: "sh-s-bar", children: [SP_JSX.jsx(SearchIcon2, {}), SP_JSX.jsx("div", { className: "sh-s-field", children: SP_JSX.jsx(DFL.TextField, { value: query, placeholder: 'Games, apps, the Store…', onChange: (e) => setQuery(e?.target?.value ?? ''), onFocus: toTop, onKeyDown: (e) => { if (e?.key === 'Enter') remember(); }, focusOnMount: true, bShowClearAction: true }) })] }),
+                                SP_JSX.jsxs("div", { className: "sh-s-bar", children: [SP_JSX.jsx(SearchIcon2, {}), SP_JSX.jsx("div", { className: "sh-s-field", children: SP_JSX.jsx(DFL.TextField, { value: query, placeholder: 'Games, apps, friends, the Store…', onChange: (e) => setQuery(e?.target?.value ?? ''), onFocus: toTop, onKeyDown: (e) => { if (e?.key === 'Enter') remember(); }, focusOnMount: true, bShowClearAction: true }) })] }),
                                 query && SP_JSX.jsx(DFL.Focusable, { className: "sh-s-pill", focusClassName: "sh-s-pill-focus", noFocusRing: true, onFocus: toTop, onActivate: () => setQuery(''), onClick: () => setQuery(''), onOKActionDescription: 'Clear', children: "Clear" }),
                             ] }),
                         body,
