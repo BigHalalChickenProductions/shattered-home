@@ -3064,6 +3064,8 @@ const isRowApp = (a) => a.app_type === GAME_APP_TYPE$1 || a.app_type === DEMO_AP
 let appsPageCache = { at: 0, ids: new Set() };
 function onAppsPage(appid) {
     const now = Date.now();
+    if (typeof settings !== 'undefined' && settings.get?.()?.appsOffHome === false)
+        return false;
     if (now - appsPageCache.at > 2000) {
         const ids = new Set();
         try {
@@ -3591,7 +3593,7 @@ function readScreensaverOptions(raw) {
 }
 
 const KEY$2 = 'settings';
-const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true, appsPage: true, weatherPage: true, volumeSlider: true, glanceLibrary: true };
+const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true, appsPage: true, weatherPage: true, volumeSlider: true, glanceLibrary: true, pillSearch: true, pillLabels: true, searchStore: true, searchFriends: true, searchKeyboard: true, searchRecents: true, appsColumns: 7, appsOffHome: true, weatherPill: true, weatherUnits: 'auto', statusBatteryPercent: true, statusControllers: true, statusDownloads: true, volumePercent: true, volumeHold: 2, volumeInGames: false, ssBlur: true, ssRound: false };
 function createSettingsStore(kv) {
     let current = { ...DEFAULTS };
     let retained = {};
@@ -3626,6 +3628,10 @@ function createSettingsStore(kv) {
                 weatherPage: pick('weatherPage'),
                 volumeSlider: pick('volumeSlider'),
                 glanceLibrary: pick('glanceLibrary'),
+                ...Object.fromEntries(['pillSearch', 'pillLabels', 'searchStore', 'searchFriends', 'searchKeyboard', 'searchRecents', 'appsOffHome', 'weatherPill', 'statusBatteryPercent', 'statusControllers', 'statusDownloads', 'volumePercent', 'volumeInGames', 'ssBlur', 'ssRound'].map((k) => [k, pick(k)])),
+                appsColumns: [5, 6, 7, 8].includes(raw?.appsColumns) ? raw.appsColumns : DEFAULTS.appsColumns,
+                weatherUnits: raw?.weatherUnits === 'f' || raw?.weatherUnits === 'c' ? raw.weatherUnits : 'auto',
+                volumeHold: [1, 2, 3, 4].includes(raw?.volumeHold) ? raw.volumeHold : DEFAULTS.volumeHold,
                 appsCollection: typeof raw?.appsCollection === 'string' ? raw.appsCollection : '',
                 homeRow: typeof raw?.homeRow === 'string' && raw.homeRow !== '' ? raw.homeRow : DEFAULTS.homeRow,
                 homeRowSort: rowSortOf(raw?.homeRowSort),
@@ -3767,6 +3773,12 @@ function createSettingsStore(kv) {
             current = { ...current, [key]: value === true };
             emit();
             await persist({ [key]: value === true });
+        },
+        /** A setting that is not on/off (appsColumns, weatherUnits, volumeHold). */
+        async setOption(key, value) {
+            current = { ...current, [key]: value };
+            emit();
+            await persist({ [key]: value });
         },
         async setSearchPage(searchPage) {
             current = { ...current, searchPage };
@@ -4446,7 +4458,8 @@ const HERO_FIT_COPY = {
     fit: 'Shows the whole art at the top, with a blurred copy behind it.',
 };
 function SettingsPanel() {
-    const { searchPage, appsPage, weatherPage, volumeSlider } = useSettings();
+    const opts = useSettings();
+    const { searchPage, appsPage, weatherPage, volumeSlider } = opts;
     const { enabled, autoPreload, spotlightHome, wishlistDeals, cleanPage, homeStatusBar, statusAvatar, gameLogo, homeRow, homeRowSort, homeRowStyle, playButtonStyle, homeDescription, launchAnimation, backAnimation, gameSheet, openAnimation, homeGrayUninstalled, heroFit, feedTabs, screensaver, steamSettingsStyle, homeTopBar, menuApps, menuWeather } = useSettings();
     // Read when the panel opens, so a collection made since shows up.
     const collections = SP_REACT.useMemo(steamHomeCollections, []);
@@ -4508,16 +4521,46 @@ function SettingsPanel() {
     };
     const spotRows = spotlightRows({ spotlightHome, homeStatusBar, feedTabs, homeRowStyle, homeTopBar }, rowChosen !== RECENT_ROW).filter((r) => !HOME_FOLDER_SKIP.has(r));
     const flag = (key) => (value) => settings.setFlag(key, value);
+    // One on/off row (`on` when the switch defaults to on: shown on unless turned off).
+    const tog = (key, label, description, on = true) => SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label, description, checked: on ? opts[key] !== false : opts[key] === true, onChange: flag(key) }) }, key);
+    const pickRow = (key, label, description, options) => SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label, description, menuLabel: label, rgOptions: options.map(([data, text]) => ({ data, label: text })), selectedOption: opts[key], onChange: (o) => void settings.setOption(key, o.data).then(() => { if (key === 'weatherUnits') { weatherFull = null; weatherFullAt = 0; void loadWeather(true); } }) }) }, key);
     return (SP_JSX.jsxs(SP_JSX.Fragment, { children: [
         SP_JSX.jsx(SettingsFolder, { id: "game", title: "Game page", master: { label: "Shattered Home game page", description: "Steam's game page with the Shattered Home look: big art, the Play pill, your stats and HowLongToBeat.", checked: enabled, onChange: (value) => settings.setEnabled(value) }, children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Launch animation", description: "On: when a game starts, its logo glides to the middle over its darkened art, with \"Launching\". Off: Steam's own launch screen.", checked: launchAnimation, onChange: (value) => settings.setLaunchAnimation(value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Game sheet", description: "On: Down from the bottom of a game's page raises a sheet with its trailers and screenshots, your stuff, community content and game info, in place of Steam's tabs. Off: Steam's tabs.", checked: gameSheet, onChange: (value) => settings.setGameSheet(value) }) }), enabled && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Clean look", description: "One row at the bottom: Play, your stats and the store, over the full art. No description or HowLongToBeat cards.", checked: cleanPage, onChange: (value) => settings.setCleanPage(value) }) })), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Game logo", description: "Shows the game's logo instead of its name, on Home and the game page. A game without a logo keeps its name.", checked: gameLogo, onChange: (value) => settings.setGameLogo(value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label: "Hero art", description: HERO_FIT_COPY[heroFit], menuLabel: "Hero art", rgOptions: HERO_FITS.map((fit) => ({ data: fit, label: fit === 'fill' ? 'Fill' : 'Fit' })), selectedOption: heroFit, onChange: (option) => settings.setHeroFit(option.data) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label: "Play button", description: playButtonStyle === 'colored' ? "Colored: filled with the game's colour, as before." : "Glass: see-through, like the game page's other buttons.", menuLabel: "Play button", rgOptions: [{ data: 'glass', label: 'Glass' }, { data: 'colored', label: 'Colored' }], selectedOption: playButtonStyle, onChange: (option) => settings.setPlayButtonStyle(option.data) }) })] }),
         SP_JSX.jsx(SettingsFolder, { id: "home", title: "Home page", master: { label: "Spotlight Home", description: "Replaces Steam's Home screen with Shattered Home's: your games row over full-screen art, the news and friends sheet below.", checked: spotlightHome, onChange: (value) => settings.setSpotlightHome(value) }, children: spotRows.map((r) => (SP_JSX.jsx(DFL.PanelSectionRow, { children: spotlightRow[r] }, r))) }),
-        SP_JSX.jsx(SettingsFolder, { id: "pill", title: "Home's top pill", master: { label: "Search, Apps and weather pill", description: "A pill at the top-left of Home. Press Up from the games to reach it.", checked: homeTopBar !== false, onChange: (value) => settings.setHomeTopBar(value) } }),
-        SP_JSX.jsx(SettingsFolder, { id: "search", title: "Search page", master: { label: "Shattered Home search", description: "On: Search opens Shattered Home's search page (big art, games, apps, friends, the Store). Off: Steam's own.", checked: searchPage !== false, onChange: flag('searchPage') } }),
-        SP_JSX.jsx(SettingsFolder, { id: "apps", title: "Apps page", master: { label: "Apps page", description: "A page of your apps and web apps, from one Steam collection: in Home's top pill and Steam's menu.", checked: appsPage !== false, onChange: flag('appsPage') }, children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "In Steam's menu", description: "Adds Apps to the menu the STEAM button opens, after Library.", checked: menuApps !== false, onChange: (value) => settings.setMenuApps(value) }) }, "menu")] }),
-        SP_JSX.jsx(SettingsFolder, { id: "weather", title: "Weather", master: { label: "Weather", description: "The temperature in Home's top pill and a full-screen weather page.", checked: weatherPage !== false, onChange: flag('weatherPage') }, children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "In Steam's menu", description: "Adds Weather to the menu the STEAM button opens, after Library (and Apps).", checked: menuWeather === true, onChange: (value) => settings.setMenuWeather(value) }) }, "menu")] }),
-        SP_JSX.jsx(SettingsFolder, { id: "status", title: "Status bar", master: { label: "Status bar", description: "Clock, battery, connection and your status at the top-right, on every page.", checked: homeStatusBar, onChange: (value) => settings.setHomeStatusBar(value) }, children: [spotlightRow.statusAvatar && SP_JSX.jsx(DFL.PanelSectionRow, { children: spotlightRow.statusAvatar }, "avatar")] }),
-        SP_JSX.jsx(SettingsFolder, { id: "volume", title: "Volume slider", master: { label: "Volume slider", description: "A white slider at the top middle while the volume changes, in place of Steam's volume pop-up (Steam's shows while a game runs).", checked: volumeSlider !== false, onChange: flag('volumeSlider') } }),
-        SP_JSX.jsx(SettingsFolder, { id: "steamsettings", title: "Steam Settings style", master: { label: "Steam Settings style", description: "Gives Steam's own Settings pages the Shattered Home look: glass cards and white highlight pills. Off: Steam's usual look.", checked: steamSettingsStyle !== false, onChange: (value) => settings.setSteamSettingsStyle(value) } }),
+        SP_JSX.jsx(SettingsFolder, { id: "pill", title: "Home's top pill", master: { label: "Search, Apps and weather pill", description: "A pill at the top-left of Home. Press Up from the games to reach it.", checked: homeTopBar !== false, onChange: (value) => settings.setHomeTopBar(value) }, children: [
+            tog('pillSearch', "Search", "The Search button in the pill."),
+            tog('pillLabels', "Labels", "Search and Apps with their names. Off: only their icons, for a smaller pill."),
+        ] }),
+        SP_JSX.jsx(SettingsFolder, { id: "search", title: "Search page", master: { label: "Shattered Home search", description: "On: Search opens Shattered Home's search page (big art, games, apps, friends, the Store). Off: Steam's own.", checked: searchPage !== false, onChange: flag('searchPage') }, children: [
+            tog('searchKeyboard', "Keyboard on open", "The on-screen keyboard comes up as the page opens, like Steam's search."),
+            tog('searchStore', "Steam Store results", "Store matches under your library (needs the internet)."),
+            tog('searchFriends', "Friends", "Your Steam friends whose names match."),
+            tog('searchRecents', "Recent searches", "Keeps what you searched for, shown before you type."),
+            SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => { saveRecentSearches([]); toaster.toast({ title: PLUGIN_NAME, body: 'Recent searches cleared.' }); }, children: "Clear recent searches" }) }, "clear"),
+        ] }),
+        SP_JSX.jsx(SettingsFolder, { id: "apps", title: "Apps page", master: { label: "Apps page", description: "A page of your apps and web apps, from one Steam collection: in Home's top pill and Steam's menu.", checked: appsPage !== false, onChange: flag('appsPage') }, children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "In Steam's menu", description: "Adds Apps to the menu the STEAM button opens, after Library.", checked: menuApps !== false, onChange: (value) => settings.setMenuApps(value) }) }, "menu"),
+            pickRow('appsColumns', "Columns", "How many apps in a row.", [[5, '5'], [6, '6'], [7, '7'], [8, '8']]),
+            tog('appsOffHome', "Keep apps off Home", "Apps and web apps stay out of Home's games row; open them from the Apps page."),
+            SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: (e) => chooseAppsCollection(e?.currentTarget ?? null, settings.get().appsCollection), children: "Choose its collection" }) }, "collection"),
+        ] }),
+        SP_JSX.jsx(SettingsFolder, { id: "weather", title: "Weather", master: { label: "Weather", description: "The temperature in Home's top pill and a full-screen weather page.", checked: weatherPage !== false, onChange: flag('weatherPage') }, children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "In Steam's menu", description: "Adds Weather to the menu the STEAM button opens, after Library (and Apps).", checked: menuWeather === true, onChange: (value) => settings.setMenuWeather(value) }) }, "menu"),
+            tog('weatherPill', "In Home's top pill", "The temperature and its icon in the pill; A opens the weather page."),
+            pickRow('weatherUnits', "Units", "Auto: \u00b0F in the US (and a few other countries), \u00b0C elsewhere.", [['auto', 'Auto'], ['f', '\u00b0F'], ['c', '\u00b0C']]),
+        ] }),
+        SP_JSX.jsx(SettingsFolder, { id: "status", title: "Status bar", master: { label: "Status bar", description: "Clock, battery, connection and your status at the top-right, on every page.", checked: homeStatusBar, onChange: (value) => settings.setHomeStatusBar(value) }, children: [spotlightRow.statusAvatar && SP_JSX.jsx(DFL.PanelSectionRow, { children: spotlightRow.statusAvatar }, "avatar"),
+            tog('statusBatteryPercent', "Battery percentage", "The number beside the battery. Off: only its icon."),
+            tog('statusControllers', "Controller batteries", "Bluetooth controllers' batteries, when one is connected."),
+            tog('statusDownloads', "Download progress", "A download's percentage while Steam downloads."),
+        ] }),
+        SP_JSX.jsx(SettingsFolder, { id: "volume", title: "Volume slider", master: { label: "Volume slider", description: "A white slider at the top middle while the volume changes, in place of Steam's volume pop-up (Steam's shows while a game runs).", checked: volumeSlider !== false, onChange: flag('volumeSlider') }, children: [
+            tog('volumePercent', "Percentage", "The volume as a number at the slider's end."),
+            pickRow('volumeHold', "Stays for", "How long the slider stays after the volume changes.", [[1, '1 second'], [2, '2 seconds'], [3, '3 seconds'], [4, '4 seconds']]),
+            tog('volumeInGames', "In games too", "Also in place of Steam's pop-up while a game is running.", false),
+        ] }),
+        SP_JSX.jsx(SettingsFolder, { id: "steamsettings", title: "Steam Settings style", master: { label: "Steam Settings style", description: "Gives Steam's own Settings pages the Shattered Home look: glass cards and white highlight pills. Off: Steam's usual look.", checked: steamSettingsStyle !== false, onChange: (value) => settings.setSteamSettingsStyle(value) }, children: [
+            tog('ssBlur', "Blur behind cards", "The frosted-glass blur. Off: plain see-through cards, lighter on the Deck."),
+            tog('ssRound', "Rounder corners", "Softer, rounder cards and pills.", false),
+        ] }),
         SP_JSX.jsx(SettingsFolder, { id: "screensaver", title: "Screensaver", master: screensaverAvailable() ? { label: "Shattered Home screensaver", description: "Steam's Game Slideshow with the games of your Games row and their custom art, filling the screen. Off returns Steam's own.", checked: screensaver.enabled, onChange: (value) => settings.setScreensaver({ enabled: value }) } : undefined, children: screensaverAvailable() ? [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Logo", description: "The game's logo at the bottom-left, as on Home (its name when it has none).", checked: screensaver.logo, onChange: (value) => settings.setScreensaver({ logo: value }) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Status bar", description: "Clock, battery and connection at the top-right.", checked: screensaver.statusBar, onChange: (value) => settings.setScreensaver({ statusBar: value }) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Stats", description: "A small card at the bottom-right: your play time, the HowLongToBeat time you are working toward and your achievements.", checked: screensaver.stats, onChange: (value) => settings.setScreensaver({ stats: value }) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: previewScreensaver, children: "Preview" }) })] : [SP_JSX.jsx(DFL.PanelSectionRow, { children: "Needs a newer Steam client, one with the screensaver (Settings \u2192 Customization \u2192 Screensaver)." }, "old")] }),
         SP_JSX.jsx(SettingsFolder, { id: "hltb", title: "HowLongToBeat match", children: [game ? (SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsxs(DFL.PanelSectionRow, { children: [SP_JSX.jsx("div", { children: game.name }), SP_JSX.jsx("div", { style: { opacity: 0.7, fontSize: '12px' }, children: match })] }), hltb?.status === 'found' && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => DFL.Navigation.NavigateToExternalWeb(`https://howlongtobeat.com/game/${hltb.gameId}`), children: "Open on HowLongToBeat" }) })), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.TextField, { label: "HowLongToBeat link or ID", value: input, onChange: (e) => setInput(e.target.value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: save, children: "Use this game" }) }), overrideId !== null && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: remove, children: "Remove override" }) }))] })) : (SP_JSX.jsx(DFL.PanelSectionRow, { children: "Open a game page first." }))] }),
         SP_JSX.jsx(SettingsFolder, { id: "data", title: "Data", children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Pre-load new games automatically", description: "Checks for new installs every 30 minutes and fetches their game info.", checked: autoPreload, onChange: (value) => settings.setAutoPreload(value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", description: fetching.running
@@ -13126,7 +13169,7 @@ function StatusBar({ away: topBarFocus, scale }) {
     const clock = useClock();
     const self = useSelfPersona();
     const dot = personaDot(self);
-    const { statusAvatar } = useSettings();
+    const { statusAvatar, statusBatteryPercent, statusControllers, statusDownloads } = useSettings();
     const avatar = avatarView(self, statusAvatar);
     const conn = connection ? CONNECTION[connection] : null;
     // Steam's own top bar is held hidden under ours (Steam hides it on Home itself, but forgets after sleep); the document is the one this bar is drawn in.
@@ -13155,7 +13198,7 @@ function StatusBar({ away: topBarFocus, scale }) {
     useHideSteamBar(doc, away);
     const place = statusPlacement(scale);
     const style = { '--gh-status-right': `${place.right}px`, '--gh-status-cy': `${place.centreY}px`, '--gh-status-gap': `${place.gap}px`, '--gh-status-k': String(statusScale(scale)) };
-    return (SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx("span", { ref: marker, style: { display: 'none' } }), SP_JSX.jsx("style", { children: COVER_CSS }), SP_JSX.jsxs("div", { className: `gh-status${away ? ' gh-status-away' : ''}`, "aria-hidden": away, style: style, children: [SP_JSX.jsxs("div", { className: "gh-status-pill", children: [percent !== null && (SP_JSX.jsxs("span", { className: "gh-status-item gh-status-download", "aria-label": `${tr('download')} ${percent}%`, children: [SP_JSX.jsx(DownloadIcon, {}), percent, "%"] })), conn && (SP_JSX.jsx("span", { className: `gh-status-item gh-status-${connection}`, "aria-label": conn.label(), children: SP_JSX.jsx(conn.icon, {}) })), SP_JSX.jsx(ControllerItems, { controllers: controllers }), battery && (SP_JSX.jsxs("span", { className: `gh-status-item${battery.low ? ' gh-status-low' : ''}`, "aria-label": `${tr('battery', [battery.percent])}${battery.charging ? `, ${tr('charging').toLowerCase()}` : ''}`, children: [SP_JSX.jsx(BatteryIcon, { battery: battery }), battery.percent, "%"] })), SP_JSX.jsx("span", { className: "gh-status-item", children: clock }), avatar && dot && (SP_JSX.jsx("span", { className: "gh-status-avatar", role: "img", "aria-label": DOT_LABEL[dot](), style: { backgroundImage: `url(${avatar.url})`, '--gh-avatar-ring': avatar.ring } }))] }), dot && !avatar && SP_JSX.jsx("span", { className: `gh-status-dot gh-status-dot-${dot}`, role: "img", "aria-label": DOT_LABEL[dot]() })] })] }));
+    return (SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx("span", { ref: marker, style: { display: 'none' } }), SP_JSX.jsx("style", { children: COVER_CSS }), SP_JSX.jsxs("div", { className: `gh-status${away ? ' gh-status-away' : ''}`, "aria-hidden": away, style: style, children: [SP_JSX.jsxs("div", { className: "gh-status-pill", children: [statusDownloads !== false && percent !== null && (SP_JSX.jsxs("span", { className: "gh-status-item gh-status-download", "aria-label": `${tr('download')} ${percent}%`, children: [SP_JSX.jsx(DownloadIcon, {}), percent, "%"] })), conn && (SP_JSX.jsx("span", { className: `gh-status-item gh-status-${connection}`, "aria-label": conn.label(), children: SP_JSX.jsx(conn.icon, {}) })), statusControllers !== false && SP_JSX.jsx(ControllerItems, { controllers: controllers }), battery && (SP_JSX.jsxs("span", { className: `gh-status-item${battery.low ? ' gh-status-low' : ''}`, "aria-label": `${tr('battery', [battery.percent])}${battery.charging ? `, ${tr('charging').toLowerCase()}` : ''}`, children: [SP_JSX.jsx(BatteryIcon, { battery: battery }), statusBatteryPercent !== false && `${battery.percent}%`] })), SP_JSX.jsx("span", { className: "gh-status-item", children: clock }), avatar && dot && (SP_JSX.jsx("span", { className: "gh-status-avatar", role: "img", "aria-label": DOT_LABEL[dot](), style: { backgroundImage: `url(${avatar.url})`, '--gh-avatar-ring': avatar.ring } }))] }), dot && !avatar && SP_JSX.jsx("span", { className: `gh-status-dot gh-status-dot-${dot}`, role: "img", "aria-label": DOT_LABEL[dot]() })] })] }));
 }
 
 /**
@@ -19528,6 +19571,11 @@ function useBoxSize(ref) {
  * The weather, fetched here (Decky's fetchNoCors, as the HowLongToBeat lookups are): the place from the internet
  * connection (ipapi.co, then ipwho.is), the weather from Open-Meteo. °F in the US and the few places that use it.
  */
+/** °F or °C: the Weather setting, or by the country you are in (auto). */
+function wxFahrenheit(country) {
+    const units = typeof settings !== 'undefined' ? settings.get?.()?.weatherUnits : 'auto';
+    return units === 'f' ? true : units === 'c' ? false : FAHRENHEIT_COUNTRIES.has(country);
+}
 const FAHRENHEIT_COUNTRIES = new Set(['US', 'LR', 'MM', 'BS', 'BZ', 'KY', 'PW', 'FM', 'MH', 'PR', 'GU', 'VI', 'AS', 'MP']);
 async function webJson(url) {
     let response;
@@ -19565,7 +19613,7 @@ async function homeWeatherCall() {
     const place = await findWeatherPlace();
     if (!place)
         return null;
-    const f = FAHRENHEIT_COUNTRIES.has(place.country);
+    const f = wxFahrenheit(place.country);
     const q = new URLSearchParams({ latitude: place.lat.toFixed(3), longitude: place.lon.toFixed(3), current: 'temperature_2m,weather_code,is_day', daily: 'temperature_2m_max,temperature_2m_min', forecast_days: '1', timezone: 'auto', temperature_unit: f ? 'fahrenheit' : 'celsius' });
     const d = await webJson(`https://api.open-meteo.com/v1/forecast?${q}`);
     const t = d?.current?.temperature_2m;
@@ -19848,7 +19896,7 @@ async function fetchWeatherFull(force = false) {
     const place = await findWeatherPlace();
     if (!place)
         throw new Error('Your location could not be found from the internet connection.');
-    const f = FAHRENHEIT_COUNTRIES.has(place.country);
+    const f = wxFahrenheit(place.country);
     const q = new URLSearchParams({
         latitude: place.lat.toFixed(3), longitude: place.lon.toFixed(3), timezone: 'auto', forecast_days: '7', forecast_hours: '25',
         current: 'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,pressure_msl,cloud_cover,dew_point_2m,visibility',
@@ -20497,7 +20545,7 @@ function HomeTopBar({ hidden, barRef, onDown }) {
         };
         return chipEl(key, label, icon, onPress, extra);
     };
-    const chipEl = (key, label, icon, onPress, extra) => (actions.current[key] = onPress, SP_JSX.jsx(DFL.Focusable, { className: "gh-top-chip", "data-chip": key, focusClassName: "gh-top-focus", noFocusRing: true, onActivate: onPress, onClick: onPress, onPointerUp: (e) => { e.stopPropagation?.(); onPress(); }, onOKActionDescription: label, children: SP_JSX.jsxs(SP_JSX.Fragment, { children: [icon, extra ?? SP_JSX.jsx("span", { children: label })] }) }, key));
+    const chipEl = (key, label, icon, onPress, extra) => (actions.current[key] = onPress, SP_JSX.jsx(DFL.Focusable, { className: "gh-top-chip", "data-chip": key, focusClassName: "gh-top-focus", noFocusRing: true, onActivate: onPress, onClick: onPress, onPointerUp: (e) => { e.stopPropagation?.(); onPress(); }, onOKActionDescription: label, children: SP_JSX.jsxs(SP_JSX.Fragment, { children: [icon, extra ?? (settings.get().pillLabels === false && key !== 'weather' ? null : SP_JSX.jsx("span", { children: label }))] }) }, key));
     const kind = weather ? weatherKind(weather.code, weather.day) : null;
     const volRef = SP_REACT.useRef(null);
     const pillFlags = useSettings();
@@ -20541,10 +20589,10 @@ function HomeTopBar({ hidden, barRef, onDown }) {
                                 }
                                 onDown?.(evt);
                             }, children: [
-                                chip('search', 'Search', SP_JSX.jsx(SearchIcon, {}), () => { try { DFL.Navigation.Navigate(settings.get().searchPage === false ? '/search/tab/All' : SEARCH_ROUTE); } catch (error) { console.warn(`${LOG_PREFIX} Home: search`, error); } }),
+                                pillFlags.pillSearch !== false && chip('search', 'Search', SP_JSX.jsx(SearchIcon, {}), () => { try { DFL.Navigation.Navigate(settings.get().searchPage === false ? '/search/tab/All' : SEARCH_ROUTE); } catch (error) { console.warn(`${LOG_PREFIX} Home: search`, error); } }),
                                 pillFlags.appsPage !== false && chip('apps', 'Apps', SP_JSX.jsx(AppsIcon, {}), () => { try { DFL.Navigation.Navigate(APPS_ROUTE); } catch (error) { console.warn(`${LOG_PREFIX} Home: Apps`, error); } }),
                                 null,
-                                weather && pillFlags.weatherPage !== false && chip('weather', `${weather.temp}\u00b0`, SP_JSX.jsx(WeatherIcon, { kind: kind.kind, mono: true }), () => { try { DFL.Navigation.Navigate(WEATHER_ROUTE); } catch (error) { console.warn(`${LOG_PREFIX} Home: weather page`, error); } }, SP_JSX.jsx("span", { className: "gh-top-temp", children: `${weather.temp}\u00b0` })),
+                                weather && pillFlags.weatherPage !== false && pillFlags.weatherPill !== false && chip('weather', `${weather.temp}\u00b0`, SP_JSX.jsx(WeatherIcon, { kind: kind.kind, mono: true }), () => { try { DFL.Navigation.Navigate(WEATHER_ROUTE); } catch (error) { console.warn(`${LOG_PREFIX} Home: weather page`, error); } }, SP_JSX.jsx("span", { className: "gh-top-temp", children: `${weather.temp}\u00b0` })),
                             ] }),
                         pillFlags.volumeSlider !== false && SP_JSX.jsx(HomeVolume, { volRef, onDown, onLeft: () => {
                                 const chips = [...(barRef.current?.querySelectorAll?.('.gh-top-chip') ?? [])];
@@ -21738,6 +21786,7 @@ const SETTINGS_STYLE_COMPONENT = 'ShatteredHomeSettingsStyle';
  */
 function VolumeFlash() {
     const { volume, set } = useSteamVolume(true);
+    const { volumePercent, volumeHold, volumeInGames } = useSettings();
     const [flash, setFlash] = SP_REACT.useState(false);
     const [dragging, setDragging] = SP_REACT.useState(false);
     const [doc, setDoc] = SP_REACT.useState(null);
@@ -21750,9 +21799,9 @@ function VolumeFlash() {
     }, []);
     const last = SP_REACT.useRef(volume);
     SP_REACT.useEffect(() => {
-        if (last.current !== null && volume !== null && volume !== last.current && !gameUp) {
+        if (last.current !== null && volume !== null && volume !== last.current && (!gameUp || volumeInGames === true)) {
             setFlash(true);
-            const timer = setTimeout(() => setFlash(false), 2000);
+            const timer = setTimeout(() => setFlash(false), (volumeHold || 2) * 1000);
             last.current = volume;
             return () => clearTimeout(timer);
         }
@@ -21771,11 +21820,11 @@ function VolumeFlash() {
     const shown = (flash || dragging) && volume !== null;
     return SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx("span", { ref: marker, style: { display: 'none' } }), doc &&
                 SP_REACTDOM.createPortal(SP_JSX.jsxs("div", { className: "gh-volume-global-host", style: { position: 'fixed', top: 0, left: 0, width: canvas.logicalWidth, height: 0, transformOrigin: 'top left', transform: `scale(${canvas.scale})`, zIndex: STATUS_Z + 4500, pointerEvents: 'none' }, children: [
-                        SP_JSX.jsx("style", { children: TOPBAR_CSS + (popin && !gameUp ? `\n:root:not(:has(.gh-topbar-host)) .${popin} { visibility: hidden !important; }` : '') + '\n:root:has(.gh-topbar-host) .gh-volume-global-host { display: none; }' }),
+                        SP_JSX.jsx("style", { children: TOPBAR_CSS + (popin && (!gameUp || volumeInGames === true) ? `\n:root:not(:has(.gh-topbar-host)) .${popin} { visibility: hidden !important; }` : '') + '\n:root:has(.gh-topbar-host) .gh-volume-global-host { display: none; }' }),
                         volume !== null && SP_JSX.jsx("div", { className: `gh-volume${shown ? '' : ' gh-volume-off'}`, children: SP_JSX.jsxs("div", { className: "gh-volume-in", onPointerDown: (e) => { e.currentTarget.setPointerCapture?.(e.pointerId); setDragging(true); fromPointer(e); }, onPointerMove: (e) => { if (e.buttons) fromPointer(e); }, onPointerUp: () => setDragging(false), onPointerCancel: () => setDragging(false), children: [
                                     SP_JSX.jsx("span", { className: "gh-volume-icon", children: SP_JSX.jsx(VolumeIcon, { level: volume }) }),
                                     SP_JSX.jsxs("div", { className: "gh-volume-track", ref: trackRef, children: [SP_JSX.jsx("div", { className: "gh-volume-fill", style: { width: `${pct}%` } }), SP_JSX.jsx("div", { className: "gh-volume-knob", style: { left: `${pct}%` } })] }),
-                                    SP_JSX.jsx("span", { className: "gh-volume-pct", style: { opacity: 1 }, children: pct }),
+                                    volumePercent !== false && SP_JSX.jsx("span", { className: "gh-volume-pct", style: { opacity: 1 }, children: pct }),
                                 ] }) }),
                     ] }), doc.body)] });
 }
@@ -22036,7 +22085,7 @@ const APPS_CSS = `
 .sh-apps-section span { font-weight: 600; opacity: .6; font-size: 13px; }
 .sh-apps-recent { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 22px; margin-top: 14px; padding: 6px 4px 4px; }
 .sh-apps-grid { display: flex; flex-direction: column; gap: 22px; margin-top: 14px; padding: 6px 4px; }
-.sh-apps-row { display: grid; grid-template-columns: repeat(${APPS_COLUMNS}, minmax(0, 1fr)); gap: 22px; }
+.sh-apps-row { display: grid; grid-template-columns: repeat(var(--sh-apps-cols, ${APPS_COLUMNS}), minmax(0, 1fr)); gap: 22px; }
 .sh-app { position: relative; display: flex; flex-direction: column; gap: 10px; outline: none; }
 .sh-app-big { min-width: 0; }
 .sh-app-box { position: relative; aspect-ratio: 1 / 1; border-radius: 22px; overflow: hidden; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1);
@@ -22307,8 +22356,9 @@ function AppsPage() {
     const recent = apps.filter((a) => a.lastPlayed > 0).sort((p, q) => q.lastPlayed - p.lastPlayed).slice(0, 6);
     const showRecent = recent.length >= 2 && apps.length > 6;
     const rows = [];
-    for (let i = 0; i < apps.length; i += APPS_COLUMNS)
-        rows.push(apps.slice(i, i + APPS_COLUMNS));
+    const cols = [5, 6, 7, 8].includes(settings.get().appsColumns) ? settings.get().appsColumns : APPS_COLUMNS;
+    for (let i = 0; i < apps.length; i += cols)
+        rows.push(apps.slice(i, i + cols));
     const [focused, setFocusedApp] = SP_REACT.useState(null);
     const scrollRef = SP_REACT.useRef(null);
     /**
@@ -22378,7 +22428,7 @@ function AppsPage() {
                                     showRecent && SP_JSX.jsx("div", { className: "sh-apps-section", children: "Recently used" }),
                                     showRecent && SP_JSX.jsx(DFL.Focusable, { className: "sh-apps-recent", "flow-children": "row", children: recent.map((app, i) => SP_JSX.jsx(AppTile, { app, big: true, first: i === 0, collectionId: chosen?.id ?? null, onFocused: setFocused }, `r${app.appId}`)) }),
                                     SP_JSX.jsxs("div", { className: "sh-apps-section", children: ["All apps", SP_JSX.jsx("span", { children: apps.length })] }),
-                                    SP_JSX.jsx(DFL.Focusable, { className: "sh-apps-grid", "flow-children": "column", children: rows.map((row, r) => SP_JSX.jsx(DFL.Focusable, { className: "sh-apps-row", "flow-children": "row", navEntryPreferPosition: NAV_MAINTAIN_X, children: row.map((app, i) => SP_JSX.jsx(AppTile, { app, first: !showRecent && r === 0 && i === 0, collectionId: chosen?.id ?? null, onFocused: setFocused }, app.appId)) }, r)) }),
+                                    SP_JSX.jsx(DFL.Focusable, { className: "sh-apps-grid", "flow-children": "column", children: rows.map((row, r) => SP_JSX.jsx(DFL.Focusable, { className: "sh-apps-row", style: { '--sh-apps-cols': String(cols) }, "flow-children": "row", navEntryPreferPosition: NAV_MAINTAIN_X, children: row.map((app, i) => SP_JSX.jsx(AppTile, { app, first: !showRecent && r === 0 && i === 0, collectionId: chosen?.id ?? null, onFocused: setFocused }, app.appId)) }, r)) }),
                                 ] }),
                     ] }) }),
         ] }) });
@@ -22625,7 +22675,7 @@ const SEARCH_CSS = `
 .sh-s-empty { margin: 12vh auto 0; max-width: 560px; text-align: center; font-size: 18px; line-height: 1.5; opacity: .75; }
 `;
 function SearchPage() {
-    const { appsCollection } = useSettings();
+    const { appsCollection, searchStore, searchFriends, searchKeyboard, searchRecents } = useSettings();
     const [query, setQuery] = SP_REACT.useState('');
     const [recents, setRecents] = SP_REACT.useState(loadRecentSearches);
     const library = SP_REACT.useMemo(libraryAppsForSearch, []);
@@ -22647,12 +22697,12 @@ function SearchPage() {
     const gameHits = matches.filter((a) => sectionOf(a) === 'games').slice(0, SEARCH_COLUMNS * 3);
     const appHits = matches.filter((a) => sectionOf(a) === 'apps').slice(0, SEARCH_COLUMNS * 2).map((a) => (appIds.has(a.appId) ? { ...a, launch: true } : a));
     const programHits = matches.filter((a) => sectionOf(a) === 'programs').slice(0, SEARCH_COLUMNS * 2);
-    const friendHits = SP_REACT.useMemo(() => (q ? rankSearch(friends, q, SEARCH_COLUMNS * 2) : []), [friends, q]);
+    const friendHits = SP_REACT.useMemo(() => (q && searchFriends !== false ? rankSearch(friends, q, SEARCH_COLUMNS * 2) : []), [friends, q, searchFriends]);
     const recentlyPlayed = SP_REACT.useMemo(() => library.filter((a) => a.lastPlayed > 0 && !appIds.has(a.appId) && (a.appType === 0 || a.appType === APP_TYPE.game || a.appType === APP_TYPE.demo || a.appType === APP_TYPE.shortcut)).sort((x, y) => y.lastPlayed - x.lastPlayed).slice(0, SEARCH_COLUMNS), [library, appIds]);
     // The Store, a moment after typing stops.
     const [store, setStore] = SP_REACT.useState({ q: '', items: [], state: 'idle' });
     SP_REACT.useEffect(() => {
-        if (q.length < 2) {
+        if (q.length < 2 || searchStore === false) {
             setStore({ q: '', items: [], state: 'idle' });
             return;
         }
@@ -22671,7 +22721,7 @@ function SearchPage() {
             }
         }, 450);
         return () => { live = false; clearTimeout(timer); };
-    }, [q]);
+    }, [q, searchStore]);
     // Open like Steam's own search page: the bar focused and the on-screen keyboard up (it covers the lower half, so the
     // page keeps its first results in the top half).
     const pageRef = SP_REACT.useRef(null);
@@ -22680,7 +22730,8 @@ function SearchPage() {
             try {
                 const input = pageRef.current?.querySelector('.sh-s-field input');
                 input?.focus?.();
-                globalThis.SteamClient?.URL?.ExecuteSteamURL?.('steam://open/keyboard');
+                if (settings.get().searchKeyboard !== false)
+                    globalThis.SteamClient?.URL?.ExecuteSteamURL?.('steam://open/keyboard');
             }
             catch (error) {
                 console.warn(`${LOG_PREFIX} Search: could not open the keyboard`, error);
@@ -22689,7 +22740,7 @@ function SearchPage() {
         return () => clearTimeout(timer);
     }, []);
     const remember = () => {
-        if (q.length < 2)
+        if (q.length < 2 || searchRecents === false)
             return;
         const next = [q, ...recents.filter((r) => r.toLowerCase() !== q.toLowerCase())].slice(0, 8);
         setRecents(next);
@@ -22750,16 +22801,16 @@ function SearchPage() {
                 friendHits.length > 0 && section('Friends', friendHits.length),
                 friendHits.length > 0 && grid(friendHits, 'f'),
                 appHits.length === 0 && gameHits.length === 0 && programHits.length === 0 && friendHits.length === 0 && SP_JSX.jsx("div", { className: "sh-s-note", children: `Nothing in your library matches “${q}”.` }),
-                q.length >= 2 && section('Steam Store', store.state === 'done' && store.q === q ? store.items.length : undefined),
-                q.length >= 2 && (store.state === 'done' && store.q === q
+                q.length >= 2 && searchStore !== false && section('Steam Store', store.state === 'done' && store.q === q ? store.items.length : undefined),
+                q.length >= 2 && searchStore !== false && (store.state === 'done' && store.q === q
                     ? (store.items.length ? grid(store.items, 's') : SP_JSX.jsx("div", { className: "sh-s-note", children: "No Store results." }))
                     : SP_JSX.jsx("div", { className: "sh-s-note", children: store.state === 'failed' ? 'The Store could not be reached.' : 'Searching the Store…' })),
                 programHits.length > 0 && section('Programs', programHits.length),
                 programHits.length > 0 && grid(programHits, 'g'),
             ] })
         : SP_JSX.jsxs(SP_JSX.Fragment, { children: [
-                recents.length > 0 && SP_JSX.jsxs("div", { className: "sh-s-section", children: ["Recent searches", SP_JSX.jsx("span", { children: "X removes one" })] }),
-                recents.length > 0 && SP_JSX.jsx(DFL.Focusable, { className: "sh-s-pills", "flow-children": "row", children: recents.map((r) => SP_JSX.jsx(DFL.Focusable, { className: "sh-s-pill", focusClassName: "sh-s-pill-focus", noFocusRing: true, onFocus: toTop, onActivate: () => setQuery(r), onClick: () => setQuery(r), onOKActionDescription: 'Search', onSecondaryButton: () => forget(r), onSecondaryActionDescription: 'Remove', children: SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx(SearchIcon2, {}), r] }) }, r)) }),
+                searchRecents !== false && recents.length > 0 && SP_JSX.jsxs("div", { className: "sh-s-section", children: ["Recent searches", SP_JSX.jsx("span", { children: "X removes one" })] }),
+                searchRecents !== false && recents.length > 0 && SP_JSX.jsx(DFL.Focusable, { className: "sh-s-pills", "flow-children": "row", children: recents.map((r) => SP_JSX.jsx(DFL.Focusable, { className: "sh-s-pill", focusClassName: "sh-s-pill-focus", noFocusRing: true, onFocus: toTop, onActivate: () => setQuery(r), onClick: () => setQuery(r), onOKActionDescription: 'Search', onSecondaryButton: () => forget(r), onSecondaryActionDescription: 'Remove', children: SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx(SearchIcon2, {}), r] }) }, r)) }),
                 recentlyPlayed.length > 0 && section('Recently played'),
                 recentlyPlayed.length > 0 && grid(recentlyPlayed, 'p'),
                 recents.length === 0 && recentlyPlayed.length === 0 && SP_JSX.jsx("div", { className: "sh-s-empty", children: "Search your games, apps and the Steam Store." }),
@@ -23030,7 +23081,16 @@ function SteamSettingsStyle() {
         }, 1000);
         return () => clearInterval(timer);
     }, [on, css]);
-    return on && css ? SP_JSX.jsx("style", { children: css }) : null;
+    const { ssBlur, ssRound } = useSettings();
+    const shown = SP_REACT.useMemo(() => {
+        let out = css;
+        if (ssBlur === false)
+            out = out.replace(/backdrop-filter\s*:[^;}]*/g, 'backdrop-filter: none');
+        if (ssRound === true)
+            out = out.replace(/border-radius\s*:\s*(\d+(?:\.\d+)?)px/g, (m, n) => `border-radius: ${Math.round(Number(n) * 1.8)}px`);
+        return out;
+    }, [css, ssBlur, ssRound]);
+    return on && shown ? SP_JSX.jsx("style", { children: shown }) : null;
 }
 
 // ---- Glance Library (BigHalalChickenProductions/glance-library-square, MIT), built into Shattered Home ----
