@@ -33264,10 +33264,23 @@ html body .sgl-root.sgl-root.sgl-root.sgl-top-tabs.sgl-has-status-bar .sgl-heade
 }
 .sgl-top-status,
 .sgl-topbar-status { display: none !important; }
-html body .sgl-root.sgl-root.sgl-root .sgl-brand { font-size: 15px !important; letter-spacing: .06em !important; flex: 0 0 auto !important; overflow: visible !important; }
+html body .sgl-root.sgl-root.sgl-root .sgl-brand,
+html body .sgl-root.sgl-root.sgl-root .sgl-header-info { display: none !important; }
+html body .sgl-root.sgl-root.sgl-root .sgl-header-right { display: none !important; }
+html body .sgl-root.sgl-root.sgl-root.sh-sort-flash .sgl-header-right { display: flex !important; flex: 0 0 auto !important; }
+/* The sidebar (focused game's art and details) as a rounded glass card. */
+html body .sgl-root.sgl-root.sgl-root .sgl-inspector {
+    border-radius: 20px !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    margin: 4px 0 14px 14px !important;
+    height: calc(100% - 18px) !important;
+    overflow: hidden !important;
+}
 html body .sgl-root.sgl-root.sgl-root .sgl-tabs-container {
-    flex: 0 1 auto !important;
+    flex: 1 1 auto !important;
     width: auto !important;
+    max-width: none !important;
+    justify-content: space-between !important;
     box-sizing: border-box !important;
     height: 32px !important;
     gap: 6px !important;
@@ -33278,6 +33291,7 @@ html body .sgl-root.sgl-root.sgl-root .sgl-tabs-container {
     backdrop-filter: blur(12px) !important;
 }
 html body .sgl-root.sgl-root.sgl-root .sgl-tabs {
+    flex: 1 1 auto !important;
     gap: 2px !important;
     padding: 0 !important;
     height: 100% !important;
@@ -35001,7 +35015,15 @@ function SpotlightLibrary({ mockGames, compact, fallbackTree }) {
     }, [isInsideSubCollection, activeCategory, selectedCollectionId]);
     const sortMode = currentSettings.librarySort ?? 'recent';
     const sortDir = currentSettings.librarySortDir === 'down' ? 'down' : 'up';
+    const [sortFlash, setSortFlash] = SP_REACT.useState(0);
+    SP_REACT.useEffect(() => {
+        if (!sortFlash)
+            return undefined;
+        const timer = setTimeout(() => setSortFlash(0), 1800);
+        return () => clearTimeout(timer);
+    }, [sortFlash]);
     const handleCycleSort = SP_REACT.useCallback(() => {
+        setSortFlash(Date.now());
         const next = getNextSort(sortMode, sortDir);
         void settings.setLibrarySortAndDir(next.mode, next.dir);
         playNavSound('ChangeTabs');
@@ -35424,8 +35446,15 @@ function SpotlightLibrary({ mockGames, compact, fallbackTree }) {
                 cycleCategory(1);
                 return;
             }
-            // START / Options / View Menu: Open Steam Game Options Menu (START = 14, SELECT = 13)
-            if (btn === DFL.GamepadButton.START || btn === 14 || btn === DFL.GamepadButton.SELECT || btn === 13) {
+            // View (SELECT = 13): change the sort (Shattered Home hides the sort pill; it shows for a moment with the new sort).
+            if (btn === DFL.GamepadButton.SELECT || btn === 13) {
+                evt.preventDefault?.();
+                evt.stopPropagation?.();
+                handleCycleSort();
+                return;
+            }
+            // START / Options: Open Steam Game Options Menu (START = 14)
+            if (btn === DFL.GamepadButton.START || btn === 14) {
                 if (isCollectionsTab && !isInsideSubCollection) {
                     if (selectedCollectionItem) {
                         evt.preventDefault?.();
@@ -35732,7 +35761,7 @@ function SpotlightLibrary({ mockGames, compact, fallbackTree }) {
         ? (activeCategory?.collections?.findIndex((c) => c.id === selectedCollectionId) ?? 0)
         : -1;
     const hltbHours = gameHltb?.status === 'found' ? gameHltb.times.main : null;
-    return (SP_JSX.jsxs(DFL.Focusable, { ref: rootRef, className: `sgl-root${compact ? ' sgl-compact' : ''}${back ? ' sgl-back' : ''}${isLeaving ? ' sgl-leaving' : ''}${currentSettings.libraryStatusBar ? ' sgl-has-status-bar' : ''}${currentSettings.topTabBar ? ' sgl-top-tabs' : ''}`, "data-sgl-leaving": isLeaving ? 'true' : undefined, preferredFocus: !customizingCollection, noFocusRing: true, tabIndex: 0, style: {
+    return (SP_JSX.jsxs(DFL.Focusable, { ref: rootRef, className: `sgl-root${sortFlash ? ' sh-sort-flash' : ''}${compact ? ' sgl-compact' : ''}${back ? ' sgl-back' : ''}${isLeaving ? ' sgl-leaving' : ''}${currentSettings.libraryStatusBar ? ' sgl-has-status-bar' : ''}${currentSettings.topTabBar ? ' sgl-top-tabs' : ''}`, "data-sgl-leaving": isLeaving ? 'true' : undefined, preferredFocus: !customizingCollection, noFocusRing: true, tabIndex: 0, style: {
             '--sgl-d': size ? `${canvas.scale}px` : undefined,
             '--sgl-top-inset': currentSettings.topTabBar ? '0px' : undefined,
             '--accent': gameAccent,
