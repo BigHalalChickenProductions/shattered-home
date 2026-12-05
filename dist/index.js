@@ -33240,6 +33240,72 @@ body.LargeText .sgl-root .sgl-insp-col-card,
     background: rgba(255, 255, 255, 0.15) !important;
     color: #fff !important;
 }
+/* Shattered Home: the tabs as a glass pill (Steam-wide status bar sits top-right, so the header leaves room for it
+   and Glance's own status is not drawn). */
+.sgl-root .sgl-header {
+    background: transparent !important;
+    border-bottom: none !important;
+    backdrop-filter: none !important;
+    height: ${d(50)} !important;
+}
+.sgl-root.sgl-top-tabs .sgl-header,
+.sgl-root.sgl-has-status-bar .sgl-header,
+.sgl-root.sgl-top-tabs.sgl-has-status-bar .sgl-header {
+    padding-left: ${d(18)} !important;
+    padding-right: ${d(300)} !important;
+}
+.sgl-top-status,
+.sgl-topbar-status { display: none !important; }
+.sgl-root .sgl-tabs-container {
+    flex: 0 1 auto !important;
+    width: auto !important;
+    gap: ${d(6)} !important;
+    padding: ${d(4)} ${d(6)} !important;
+    border-radius: 999px !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    backdrop-filter: blur(20px) !important;
+    box-shadow: 0 ${d(10)} ${d(26)} ${d(-14)} rgba(0, 0, 0, 0.9) !important;
+}
+.sgl-root .sgl-tabs {
+    gap: ${d(4)} !important;
+    padding: 0 !important;
+}
+.sgl-root .sgl-tab {
+    padding: ${d(7)} ${d(13)} !important;
+    border-radius: 999px !important;
+    color: rgba(255, 255, 255, 0.68) !important;
+    background: transparent !important;
+    transition: background-color 0.18s ease, color 0.18s ease !important;
+}
+.sgl-root .sgl-tab.active {
+    background: rgba(255, 255, 255, 0.16) !important;
+    color: #ffffff !important;
+}
+.sgl-root .sgl-tab.focused,
+.sgl-root .sgl-tab:focus-visible {
+    background: #ffffff !important;
+    color: #0b0f17 !important;
+}
+.sgl-root .sgl-tab-line { display: none !important; }
+.sgl-root .sgl-tab.focused .sgl-tab-count,
+.sgl-root .sgl-tab:focus-visible .sgl-tab-count {
+    background: rgba(11, 15, 23, 0.12) !important;
+    color: #0b0f17 !important;
+}
+.sgl-root .sgl-bumper-badge {
+    border-radius: 999px !important;
+    min-width: ${d(26)} !important;
+    height: ${d(20)} !important;
+    max-height: ${d(20)} !important;
+}
+.sgl-root .sgl-header .sgl-sort-btn {
+    border-radius: 999px !important;
+    padding: ${d(6)} ${d(12)} !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    backdrop-filter: blur(20px) !important;
+}
 `;
 
 /**
