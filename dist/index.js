@@ -24440,6 +24440,7 @@ const DEFAULTS = {
     libraryGridColumns: 3,
     libraryCollectionColumns: 5,
     librarySoundtrackColumns: 4,
+    libraryCardShape: 'square',
     gameLogo: false,
     dimUninstalledGames: false,
     tabMasterSync: true,
@@ -24493,6 +24494,7 @@ function parseSettings(raw) {
             ? raw.librarySort
             : DEFAULTS.librarySort,
         librarySortDir: raw?.librarySortDir === 'down' ? 'down' : 'up',
+        libraryCardShape: raw?.libraryCardShape === 'wide' ? 'wide' : 'square',
         customTabsEnabled: pick('customTabsEnabled'),
         topTabBar: pick('topTabBar'),
         topAvatarRadius: typeof raw?.topAvatarRadius === 'number' && raw.topAvatarRadius >= 0 && raw.topAvatarRadius <= 16
@@ -24645,6 +24647,9 @@ function createSettingsStore(kv, storage = defaultStorage) {
         },
         async setLibraryCollectionColumns(libraryCollectionColumns) {
             await persist({ ...current, libraryCollectionColumns });
+        },
+        async setLibraryCardShape(libraryCardShape) {
+            await persist({ ...current, libraryCardShape });
         },
         async setGameLogo(gameLogo) {
             await persist({ ...current, gameLogo });
@@ -25472,6 +25477,7 @@ function UpdatesSection() {
                     }, children: ["Update to ", state.release.version] }) })), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", disabled: state.status === 'checking', onClick: recheck, children: "Check for updates" }) })] }));
 }
 function SettingsPanel() {
+    const { libraryCardShape } = useSettings();
     const { enabled, spotlightLibrary, libraryGridColumns, libraryCollectionColumns, librarySoundtrackColumns, dimUninstalledGames, tabMasterSync, customTabsEnabled, topTabBar, topAvatarRadius, libraryStatusBar, statusAvatar, collectionConsoleIcons, collectionArtMode, collectionArtFit, librarySort, librarySortDir, } = useSettings();
     const isLibraryActive = enabled && spotlightLibrary;
     return (SP_JSX.jsxs("div", { children: [SP_JSX.jsx(DFL.PanelSection, { title: PLUGIN_NAME, children: SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Spotlight Library", description: "Replaces Steam's Library with the Spotlight Library 2-panel view. Turn off to return to Steam's native Library.", checked: isLibraryActive, onChange: (value) => {
@@ -25486,7 +25492,7 @@ function SettingsPanel() {
                                     ], onChange: (value) => {
                                         const cols = value < 3 ? value + 3 : value;
                                         void settings.setLibraryGridColumns(cols);
-                                    } }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.SliderField, { label: "Soundtrack Columns", description: "Number of square album columns in the Soundtracks tab (3 to 8).", value: librarySoundtrackColumns, min: 3, max: 8, step: 1, notchCount: 6, notchLabels: [
+                                    } }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label: "Game card shape", description: libraryCardShape === 'wide' ? "Wide: the game's wide banner art." : "Square: the game's capsule art in square cards, two more to a row than Game Columns.", menuLabel: "Game card shape", rgOptions: [{ data: 'square', label: 'Square' }, { data: 'wide', label: 'Wide' }], selectedOption: libraryCardShape === 'wide' ? 'wide' : 'square', onChange: (option) => void settings.setLibraryCardShape(option.data) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.SliderField, { label: "Soundtrack Columns", description: "Number of square album columns in the Soundtracks tab (3 to 8).", value: librarySoundtrackColumns, min: 3, max: 8, step: 1, notchCount: 6, notchLabels: [
                                         { notchIndex: 0, label: '3', value: 3 },
                                         { notchIndex: 1, label: '4', value: 4 },
                                         { notchIndex: 2, label: '5', value: 5 },
@@ -28073,9 +28079,14 @@ function resolveCollectionArt(collection, settings) {
 
 const cardArtMemo = new Map();
 const inFlightArt = new Map();
+// Square game cards (the "Game card shape" setting): their own art, the portrait capsule shown square.
+const squareArtMemo = new Map();
+const squareInFlight = new Map();
 registerArtworkCacheClearer(() => {
     cardArtMemo.clear();
     inFlightArt.clear();
+    squareArtMemo.clear();
+    squareInFlight.clear();
 });
 function checkImageLoads(url, timeoutMs = 2500) {
     if (!url)
@@ -28291,19 +28302,39 @@ function resolveGameArt(game) {
     inFlightArt.set(game.appId, promise);
     return promise;
 }
+/** Square-card art: the portrait capsule (custom first), cropped square; without one, the wide card's art in a square. */
+function resolveSquareArt(game) {
+    const cached = squareArtMemo.get(game.appId);
+    if (cached)
+        return Promise.resolve(cached);
+    const pending = squareInFlight.get(game.appId);
+    if (pending)
+        return pending;
+    const promise = (async () => {
+        const candidates = game.capsuleUrl ? [game.capsuleUrl] : capsuleUrls(game.appId, browserStores);
+        const url = await findFirstWorkingImage(candidates);
+        const res = url ? { mode: 'banner', url, square: true } : await resolveGameArt(game);
+        squareArtMemo.set(game.appId, res);
+        return res;
+    })().finally(() => squareInFlight.delete(game.appId));
+    squareInFlight.set(game.appId, promise);
+    return promise;
+}
 const BannerCard = SP_REACT.memo(function BannerCard({ game, index, isFocused, accent = '#1a9fff', dimUninstalled, onClick, onSelectGame, onDoubleClick, onLaunchGame, onContextMenu, onContextAction, isDragSuppressed, }) {
     const cardRef = SP_REACT.useRef(null);
     const artworkVersion = useArtworkVersion();
+    const squareCard = useSettings().libraryCardShape !== 'wide' && !game.isSoundtrack;
+    const memo = squareCard ? squareArtMemo : cardArtMemo;
     // Initial state directly from memo: instantaneous if already visited!
-    const [art, setArt] = SP_REACT.useState(() => cardArtMemo.get(game.appId) ?? { mode: 'none' });
+    const [art, setArt] = SP_REACT.useState(() => memo.get(game.appId) ?? { mode: 'none' });
     SP_REACT.useEffect(() => {
-        const cached = cardArtMemo.get(game.appId);
+        const cached = memo.get(game.appId);
         if (cached) {
             setArt(cached);
             return;
         }
         let active = true;
-        resolveGameArt(game).then((res) => {
+        (squareCard ? resolveSquareArt : resolveGameArt)(game).then((res) => {
             if (active) {
                 setArt(res);
             }
@@ -28311,7 +28342,7 @@ const BannerCard = SP_REACT.memo(function BannerCard({ game, index, isFocused, a
         return () => {
             active = false;
         };
-    }, [game.appId, game.landscapeUrl, game.heroUrl, game.logoUrl, game.capsuleUrl, game.isSoundtrack, artworkVersion]);
+    }, [game.appId, game.landscapeUrl, game.heroUrl, game.logoUrl, game.capsuleUrl, game.isSoundtrack, artworkVersion, squareCard]);
     // Ensure focused card scrolls into view vertically within the grid panel (never scrolls parent layout)
     SP_REACT.useEffect(() => {
         if (isFocused && cardRef.current) {
@@ -28330,7 +28361,7 @@ const BannerCard = SP_REACT.memo(function BannerCard({ game, index, isFocused, a
     }, [isFocused]);
     const isUninstalled = Boolean(dimUninstalled && !game.installed);
     const cardAccent = isUninstalled ? '#707784' : accent;
-    return (SP_JSX.jsxs("div", { ref: cardRef, role: "button", tabIndex: 0, "data-app-id": game.appId, className: `sgl-card${game.isSoundtrack ? ' sgl-card-square' : ''}${isFocused ? ' focused' : ''}${isUninstalled ? ' sgl-card-uninstalled' : ''}`, style: {
+    return (SP_JSX.jsxs("div", { ref: cardRef, role: "button", tabIndex: 0, "data-app-id": game.appId, className: `sgl-card${game.isSoundtrack || squareCard ? ' sgl-card-square' : ''}${isFocused ? ' focused' : ''}${isUninstalled ? ' sgl-card-uninstalled' : ''}`, style: {
             '--accent': cardAccent,
             '--accent-glow': `${cardAccent}55`,
         }, onClick: (e) => {
@@ -34853,7 +34884,7 @@ function SpotlightLibrary({ mockGames, compact, fallbackTree }) {
         (activeCategory?.collections && activeCategory.collections.length > 0 && (!activeCategory.games || activeCategory.games.length === 0)));
     const isInsideSubCollection = isCollectionsTab && Boolean(selectedCollectionId);
     const isCollectionsView = isCollectionsTab && !isInsideSubCollection;
-    const gameColumns = Math.min(7, Math.max(3, currentSettings.libraryGridColumns ?? 3));
+    const gameColumns = Math.min(7, Math.max(3, currentSettings.libraryGridColumns ?? 3)) + (currentSettings.libraryCardShape !== 'wide' ? 2 : 0);
     const collectionColumns = Math.min(8, Math.max(3, currentSettings.libraryCollectionColumns ?? 5));
     const soundtrackColumns = Math.min(8, Math.max(3, currentSettings.librarySoundtrackColumns ?? 4));
     const isSoundtracksView = !isCollectionsTab && Boolean(activeCategory?.isSoundtracksTab || activeCategory?.id === 'soundtracks');
