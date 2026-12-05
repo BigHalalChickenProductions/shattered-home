@@ -20032,6 +20032,38 @@ function WeatherPage() {
     }, []);
     const hoursRef = SP_REACT.useRef(null);
     const pageRef = SP_REACT.useRef(null);
+    // Left/Right through the hours: one target that each press (or a held stick's repeats) moves on, and the row glides to
+    // it frame by frame. Smooth scrollBy per press restarted its animation on every repeat, so holding it stuttered.
+    const hourGlide = SP_REACT.useRef({ target: null, raf: 0 });
+    const glideHours = (dir, held) => {
+        const el = hoursRef.current;
+        const win = el?.ownerDocument?.defaultView;
+        if (!el || !win)
+            return;
+        const g = hourGlide.current;
+        el.style.scrollBehavior = 'auto';
+        const max = Math.max(0, el.scrollWidth - el.clientWidth);
+        g.target = Math.max(0, Math.min(max, (g.target ?? el.scrollLeft) + dir * 88 * (held ? 2 : 4)));
+        if (g.raf)
+            return;
+        const step = () => {
+            const d = g.target - el.scrollLeft;
+            if (Math.abs(d) < 1.5) {
+                el.scrollLeft = g.target;
+                g.target = null;
+                g.raf = 0;
+                return;
+            }
+            el.scrollLeft += Math.sign(d) * Math.max(2, Math.abs(d) * 0.2);
+            g.raf = win.requestAnimationFrame(step);
+        };
+        g.raf = win.requestAnimationFrame(step);
+    };
+    SP_REACT.useEffect(() => () => {
+        const g = hourGlide.current;
+        if (g.raf)
+            hoursRef.current?.ownerDocument?.defaultView?.cancelAnimationFrame?.(g.raf);
+    }, []);
     /**
      * The controller, read directly (as the game sheet does): Steam never put its focus on this page's cards, so it
      * answered the stick with its dead-end sound. While the page is open, Up/Down move the highlight between the cards
@@ -20110,8 +20142,9 @@ function WeatherPage() {
                         root.querySelector('.sh-wx-scroll')?.scrollTo?.({ top: 0, behavior: 'smooth' });
                 }
                 else if (now === 0 && hoursRef.current) {
-                    hoursRef.current.scrollBy({ left: (button === 12 ? 1 : -1) * 88 * 4, behavior: 'smooth' });
-                    playNavSound('BasicNav');
+                    glideHours(button === 12 ? 1 : -1, !!e.detail?.is_repeat);
+                    if (!e.detail?.is_repeat)
+                        playNavSound('BasicNav');
                 }
             }
             catch {
@@ -35775,7 +35808,7 @@ function SpotlightLibrary({ mockGames, compact, fallbackTree }) {
             // Keep the active focus zone (grid by default or as restored from memory)
         }, onFocus: () => {
             // Keep the active focus zone
-        }, onButtonDown: onGamepadButtonDown, onActivate: handleRootActivate, onCancel: onCancel, children: [SP_JSX.jsx("style", { children: LIBRARY_CSS }), enterOff && SP_JSX.jsx("style", { children: enterOff }), SP_JSX.jsx(LibraryStatusBar, { hidden: isLeaving }), SP_JSX.jsx(LibraryBackground, { candidates: heroCandidates }), SP_JSX.jsx(LibraryCategoryBar, { categories: categories, activeCategoryId: activeCategoryId, onSelectCategory: selectCategory, focusedIndex: isInsideSubCollection
+        }, onButtonDown: onGamepadButtonDown, onActivate: handleRootActivate, onCancel: onCancel, children: [SP_JSX.jsx("style", { children: LIBRARY_CSS }), SP_JSX.jsx(NoSteamTopBar, {}), enterOff && SP_JSX.jsx("style", { children: enterOff }), SP_JSX.jsx(LibraryStatusBar, { hidden: isLeaving }), SP_JSX.jsx(LibraryBackground, { candidates: heroCandidates }), SP_JSX.jsx(LibraryCategoryBar, { categories: categories, activeCategoryId: activeCategoryId, onSelectCategory: selectCategory, focusedIndex: isInsideSubCollection
                     ? (activeCollectionIdx >= 0 ? activeCollectionIdx : 0)
                     : (activeCategoryIdx >= 0 ? activeCategoryIdx : 0), isHeaderFocused: focusZone === 'tabs' && !customizingCollection, isInsideSubCollection: isInsideSubCollection, collections: activeCategory?.collections ?? [], activeSubCollectionId: selectedCollectionId, onSelectSubCollection: selectSubCollection, activeSubCollectionName: activeSubCollection?.name, onBackToCollections: handleBackToCollections, sortMode: sortMode, sortDir: sortDir, onCycleSort: handleCycleSort }), SP_JSX.jsxs("div", { className: "sgl-body", children: [SP_JSX.jsx(LibraryInspector, { game: selectedGame, collection: selectedCollectionItem, isCollectionView: isCollectionsTab && !isInsideSubCollection, accent: Boolean(currentSettings.dimUninstalledGames && selectedGame && !selectedGame.installed) ? '#707784' : gameAccent, description: gameDesc, hltbMainHours: hltbHours, preferLogos: currentSettings.gameLogo, onPlay: () => handlePlayGame(), onDetails: (sourceEl) => handleDetails(selectedGame, sourceEl), onOpenCollection: handleOpenCollection, onCustomizeCollection: () => setCustomizingCollection(selectedCollectionItem) }), SP_JSX.jsx(LibraryGrid, { games: currentGames, collections: currentCollections, isCollectionsView: isCollectionsTab && !isInsideSubCollection, selectedIndex: selectedGameIdx, accent: gameAccent, dimUninstalled: Boolean(currentSettings.dimUninstalledGames), columns: columns, isGridFocused: focusZone === 'grid' && !customizingCollection, onSelectGame: handleSelectGame, onLaunchGame: handleDetails, onOpenCollection: handleOpenCollection, onCustomizeCollection: (col) => setCustomizingCollection(col), onContextMenu: handleContextMenu }, activeCategoryId + (selectedCollectionId ? `-${selectedCollectionId}` : ''))] }), customizingCollection && (SP_JSX.jsx(CollectionArtModal, { collection: customizingCollection, accent: gameAccent || DEFAULT_ACCENT, isOpen: Boolean(customizingCollection), onClose: handleCloseModal, onSaveSuccess: handleCloseModal, registerGamepadHandler: (fn) => {
                     modalGamepadHandlerRef.current = fn;
