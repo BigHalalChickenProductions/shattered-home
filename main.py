@@ -11,6 +11,7 @@ from shatteredhome.kv import KvStore
 from shatteredhome.lutris import LutrisLibrary, lutris_db_paths
 from shatteredhome.migrate import OLD_PLUGIN_DIRS, carry_over, old_data_path
 from shatteredhome import weather, webapps
+from shatteredhome.glance_backend import GlanceMethods
 from shatteredhome.store_lookup import RegistryCache, key_for_appid, store_for_appid
 
 DATA_PATH = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "data.json")
@@ -27,7 +28,7 @@ HEROIC = HeroicLibrary(heroic_cache_dirs(decky.DECKY_USER_HOME))
 LUTRIS = LutrisLibrary(lambda flatpak: lutris_db_paths(decky.DECKY_USER_HOME, flatpak))
 
 
-class Plugin:
+class Plugin(GlanceMethods):
     async def kv_get(self, key: str):
         return KV.get(key)
 
