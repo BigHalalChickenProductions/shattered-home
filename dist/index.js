@@ -22277,6 +22277,8 @@ function AppsPage() {
 // ---- Search: Shattered Home's own search page (the Search chip in Home's pill) ----
 const SEARCH_ROUTE = '/shattered-home/search';
 const SEARCH_COLUMNS = 7;
+/** Store results are wide (the Store's header capsule), so fewer to a row. */
+const SEARCH_STORE_COLUMNS = 4;
 const RECENT_SEARCHES_KEY = 'shattered-home:recent-searches';
 function loadRecentSearches() {
     try {
@@ -22358,7 +22360,7 @@ async function searchSteamStore(q) {
     const response = await fetchNoCors(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(q)}&l=english&cc=${cc}`, { method: 'GET' });
     const data = await response.json();
     const items = Array.isArray(data?.items) ? data.items : [];
-    return items.filter((i) => Number.isInteger(i?.id)).slice(0, SEARCH_COLUMNS * 2).map((i) => {
+    return items.filter((i) => Number.isInteger(i?.id)).slice(0, SEARCH_STORE_COLUMNS * 3).map((i) => {
         let price = null;
         if (i.price && Number.isFinite(i.price.final)) {
             try {
@@ -22379,7 +22381,7 @@ async function searchSteamStore(q) {
             }
         })();
         const cdn = `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${i.id}`;
-        return { kind: 'store', appId: i.id, name: String(i.name ?? ''), price, owned, arts: [`${cdn}/library_600x900.jpg`, `${cdn}/header.jpg`, i.tiny_image].filter(Boolean) };
+        return { kind: 'store', appId: i.id, name: String(i.name ?? ''), price, owned, arts: [`${cdn}/header.jpg`, `https://cdn.cloudflare.steamstatic.com/steam/apps/${i.id}/header.jpg`, i.tiny_image].filter(Boolean) };
     });
 }
 function SearchIcon2() {
@@ -22406,9 +22408,9 @@ function SearchTile({ item, first, onFocused, onChosen }) {
         appTileMenu(item, null, e?.currentTarget ?? e?.target);
     };
     const badge = store ? (item.owned ? 'In library' : item.price) : (!item.installed ? 'Not installed' : null);
-    return SP_JSX.jsx(DFL.Focusable, { ref, className: "sh-s-tile", focusClassName: "sh-s-focus", noFocusRing: true, preferredFocus: first, style: { '--sh-glow': glow ?? 'rgba(255,255,255,.55)' }, onFocus: (e) => onFocused?.(item, url, ref.current ?? e?.currentTarget), onActivate: activate, onClick: activate, onOKActionDescription: store ? (item.owned ? 'Details' : 'Store page') : (item.launch ? 'Open' : 'Details'), onMenuButton: menu, onMenuActionDescription: store ? 'Store page' : 'Options', children: SP_JSX.jsxs(SP_JSX.Fragment, { children: [
+    return SP_JSX.jsx(DFL.Focusable, { ref, className: `sh-s-tile ${store ? 'sh-s-wide' : 'sh-s-square'}`, focusClassName: "sh-s-focus", noFocusRing: true, preferredFocus: first, style: { '--sh-glow': glow ?? 'rgba(255,255,255,.55)' }, onFocus: (e) => onFocused?.(item, url, ref.current ?? e?.currentTarget), onActivate: activate, onClick: activate, onOKActionDescription: store ? (item.owned ? 'Details' : 'Store page') : (item.launch ? 'Open' : 'Details'), onMenuButton: menu, onMenuActionDescription: store ? 'Store page' : 'Options', children: SP_JSX.jsxs(SP_JSX.Fragment, { children: [
                 SP_JSX.jsxs("div", { className: "sh-s-box", children: [
-                        url ? SP_JSX.jsx("img", { className: `sh-s-art${store && artAt > 0 ? ' wide' : ''}`, src: url, alt: "", draggable: false, onError: () => store && setArtAt((n) => n + 1) }) : SP_JSX.jsx("div", { className: "sh-s-name", children: item.name }),
+                        url ? SP_JSX.jsx("img", { className: "sh-s-art", src: url, alt: "", draggable: false, onError: () => store && setArtAt((n) => n + 1) }) : SP_JSX.jsx("div", { className: "sh-s-name", children: item.name }),
                         SP_JSX.jsx("div", { className: "sh-s-shine" }),
                         badge && SP_JSX.jsx("div", { className: `sh-s-badge${store && item.owned ? ' owned' : ''}`, children: badge }),
                     ] }),
@@ -22436,9 +22438,11 @@ const SEARCH_CSS = `
 .sh-s-grid { display: flex; flex-direction: column; gap: 22px; margin-top: 14px; padding: 6px 4px; }
 .sh-s-row { display: grid; grid-template-columns: repeat(${SEARCH_COLUMNS}, minmax(0, 1fr)); gap: 20px; }
 .sh-s-tile { position: relative; display: flex; flex-direction: column; gap: 10px; outline: none; min-width: 0; }
-.sh-s-box { position: relative; aspect-ratio: 2 / 3; border-radius: 16px; overflow: hidden; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 14px 30px -16px rgba(0,0,0,.95); transition: transform 200ms cubic-bezier(.2,.8,.2,1), box-shadow 200ms ease; }
+.sh-s-box { position: relative; aspect-ratio: 1 / 1; border-radius: 22px; overflow: hidden; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 14px 30px -16px rgba(0,0,0,.95); transition: transform 200ms cubic-bezier(.2,.8,.2,1), box-shadow 200ms ease; }
 .sh-s-art { width: 100%; height: 100%; object-fit: cover; display: block; }
-.sh-s-art.wide { object-fit: cover; object-position: center; }
+.sh-s-wide .sh-s-box { aspect-ratio: 460 / 215; border-radius: 16px; }
+.sh-s-row.sh-s-row-wide { grid-template-columns: repeat(${SEARCH_STORE_COLUMNS}, minmax(0, 1fr)); gap: 22px; }
+.sh-s-wide.sh-s-focus .sh-s-box { transform: scale(1.06); }
 .sh-s-shine { position: absolute; inset: 0; background: linear-gradient(160deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,0) 38%); opacity: 0; transition: opacity 200ms ease; pointer-events: none; }
 .sh-s-name { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px; font-size: 15px; font-weight: 700; background: linear-gradient(135deg, rgba(255,255,255,.12), rgba(255,255,255,.03)); }
 .sh-s-badge { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px; background: rgba(0,0,0,.68); backdrop-filter: blur(6px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -22523,10 +22527,12 @@ function SearchPage() {
     };
     const bg = focused?.url ?? null;
     const grid = (items, key, firstFocus = false) => {
+        const wide = items[0]?.kind === 'store';
+        const per = wide ? SEARCH_STORE_COLUMNS : SEARCH_COLUMNS;
         const rows = [];
-        for (let i = 0; i < items.length; i += SEARCH_COLUMNS)
-            rows.push(items.slice(i, i + SEARCH_COLUMNS));
-        return SP_JSX.jsx(DFL.Focusable, { className: "sh-s-grid", "flow-children": "column", children: rows.map((row, r) => SP_JSX.jsx(DFL.Focusable, { className: "sh-s-row", "flow-children": "row", navEntryPreferPosition: NAV_MAINTAIN_X, children: row.map((item, i) => SP_JSX.jsx(SearchTile, { item, first: firstFocus && r === 0 && i === 0, onFocused: onTile, onChosen: remember }, `${key}${item.appId}`)) }, r)) }, key);
+        for (let i = 0; i < items.length; i += per)
+            rows.push(items.slice(i, i + per));
+        return SP_JSX.jsx(DFL.Focusable, { className: "sh-s-grid", "flow-children": "column", children: rows.map((row, r) => SP_JSX.jsx(DFL.Focusable, { className: `sh-s-row${wide ? ' sh-s-row-wide' : ''}`, "flow-children": "row", navEntryPreferPosition: NAV_MAINTAIN_X, children: row.map((item, i) => SP_JSX.jsx(SearchTile, { item, first: firstFocus && r === 0 && i === 0, onFocused: onTile, onChosen: remember }, `${key}${item.appId}`)) }, r)) }, key);
     };
     const section = (title, count) => SP_JSX.jsxs("div", { className: "sh-s-section", children: [title, count !== undefined && SP_JSX.jsx("span", { children: count })] });
     const blockUp = (evt) => {
