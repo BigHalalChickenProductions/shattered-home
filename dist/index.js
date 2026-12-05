@@ -3591,7 +3591,7 @@ function readScreensaverOptions(raw) {
 }
 
 const KEY$2 = 'settings';
-const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true };
+const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true, appsPage: true, weatherPage: true, volumeSlider: true, glanceLibrary: true };
 function createSettingsStore(kv) {
     let current = { ...DEFAULTS };
     let retained = {};
@@ -3622,6 +3622,10 @@ function createSettingsStore(kv) {
                 menuApps: pick('menuApps'),
                 menuWeather: pick('menuWeather'),
                 searchPage: pick('searchPage'),
+                appsPage: pick('appsPage'),
+                weatherPage: pick('weatherPage'),
+                volumeSlider: pick('volumeSlider'),
+                glanceLibrary: pick('glanceLibrary'),
                 appsCollection: typeof raw?.appsCollection === 'string' ? raw.appsCollection : '',
                 homeRow: typeof raw?.homeRow === 'string' && raw.homeRow !== '' ? raw.homeRow : DEFAULTS.homeRow,
                 homeRowSort: rowSortOf(raw?.homeRowSort),
@@ -3757,6 +3761,12 @@ function createSettingsStore(kv) {
             current = { ...current, menuWeather };
             emit();
             await persist({ menuWeather });
+        },
+        /** One of the on/off switches (searchPage, appsPage, weatherPage, volumeSlider, glanceLibrary). */
+        async setFlag(key, value) {
+            current = { ...current, [key]: value === true };
+            emit();
+            await persist({ [key]: value === true });
         },
         async setSearchPage(searchPage) {
             current = { ...current, searchPage };
@@ -4403,13 +4413,40 @@ function useScreensaverDocument(doc, active) {
     return found;
 }
 
+
+/** Home page rows that have folders of their own in the settings. */
+const HOME_FOLDER_SKIP = new Set(['spotlightHome', 'statusBar', 'statusAvatar', 'topBar', 'searchPage']);
+/** Which settings folders are open (kept while Quick Access is open and closed again). */
+const openSettingsFolders = new Set();
+/**
+ * One part of Shattered Home in the settings, as a folder: its on/off switch (`master`) always shown, its own settings
+ * behind a "Settings" row that opens and closes them (only while it is on).
+ */
+function SettingsFolder({ id, title, master, children }) {
+    const [, redraw] = SP_REACT.useState(0);
+    const open = openSettingsFolders.has(id);
+    const rows = (Array.isArray(children) ? children : children ? [children] : []).filter(Boolean);
+    const on = !master || master.checked !== false;
+    const toggle = () => {
+        if (open)
+            openSettingsFolders.delete(id);
+        else
+            openSettingsFolders.add(id);
+        redraw((n) => n + 1);
+    };
+    return SP_JSX.jsxs(DFL.PanelSection, { title, children: [
+            master && SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: master.label, description: master.description, checked: master.checked !== false, onChange: master.onChange }) }),
+            on && rows.length > 0 && SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: toggle, children: open ? `Hide ${title} settings` : `${title} settings ▸` }) }),
+            on && open && rows,
+        ] });
+}
 /** The hero art setting's description, for the selected option. */
 const HERO_FIT_COPY = {
     fill: 'Fills the screen; the sides of wide art are cut off.',
     fit: 'Shows the whole art at the top, with a blurred copy behind it.',
 };
 function SettingsPanel() {
-    const { searchPage } = useSettings();
+    const { searchPage, appsPage, weatherPage, volumeSlider } = useSettings();
     const { enabled, autoPreload, spotlightHome, wishlistDeals, cleanPage, homeStatusBar, statusAvatar, gameLogo, homeRow, homeRowSort, homeRowStyle, playButtonStyle, homeDescription, launchAnimation, backAnimation, gameSheet, openAnimation, homeGrayUninstalled, heroFit, feedTabs, screensaver, steamSettingsStyle, homeTopBar, menuApps, menuWeather } = useSettings();
     // Read when the panel opens, so a collection made since shows up.
     const collections = SP_REACT.useMemo(steamHomeCollections, []);
@@ -4469,14 +4506,29 @@ function SettingsPanel() {
         friends: (SP_JSX.jsx(DFL.ToggleField, { label: "Friends", description: "What your friends are playing, and what is trending among them.", checked: feedTabs.friends, onChange: (value) => settings.setFeedTab('friends', value) })),
         recommended: (SP_JSX.jsx(DFL.ToggleField, { label: "Recommended", description: "Games from your library to play next.", checked: feedTabs.recommended, onChange: (value) => settings.setFeedTab('recommended', value) })),
     };
-    return (SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsxs(DFL.PanelSection, { title: "Game page", children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Shattered Home", checked: enabled, onChange: (value) => settings.setEnabled(value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Launch animation", description: "On: when a game starts, its logo glides to the middle over its darkened art, with \"Launching\". Off: Steam's own launch screen.", checked: launchAnimation, onChange: (value) => settings.setLaunchAnimation(value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Game sheet", description: "On: Down from the bottom of a game's page raises a sheet with its trailers and screenshots, your stuff, community content and game info, in place of Steam's tabs. Off: Steam's tabs.", checked: gameSheet, onChange: (value) => settings.setGameSheet(value) }) }), enabled && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Clean look", description: "One row at the bottom: Play, your stats and the store, over the full art. No description or HowLongToBeat cards.", checked: cleanPage, onChange: (value) => settings.setCleanPage(value) }) }))] }), SP_JSX.jsx(DFL.PanelSection, { title: "Home page", children: spotlightRows({ spotlightHome, homeStatusBar, feedTabs, homeRowStyle, homeTopBar: settings.get().homeTopBar }, rowChosen !== RECENT_ROW).map((row) => (SP_JSX.jsx(DFL.PanelSectionRow, { children: spotlightRow[row] }, row))) }), SP_JSX.jsxs(DFL.PanelSection, { title: "Appearance", children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Game logo", description: "Shows the game's logo instead of its name, on Home and the game page. A game without a logo keeps its name.", checked: gameLogo, onChange: (value) => settings.setGameLogo(value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label: "Hero art", description: HERO_FIT_COPY[heroFit], menuLabel: "Hero art", rgOptions: HERO_FITS.map((fit) => ({ data: fit, label: fit === 'fill' ? 'Fill' : 'Fit' })), selectedOption: heroFit, onChange: (option) => settings.setHeroFit(option.data) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label: "Play button", description: playButtonStyle === 'colored' ? "Colored: filled with the game's colour, as before." : "Glass: see-through, like the game page's other buttons.", menuLabel: "Play button", rgOptions: [{ data: 'glass', label: 'Glass' }, { data: 'colored', label: 'Colored' }], selectedOption: playButtonStyle, onChange: (option) => settings.setPlayButtonStyle(option.data) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Steam Settings style", description: "Gives Steam's own Settings pages the Shattered Home look: glass cards and white highlight pills. Off: Steam's usual look.", checked: steamSettingsStyle !== false, onChange: (value) => settings.setSteamSettingsStyle(value) }) })] }), SP_JSX.jsxs(DFL.PanelSection, { title: "Steam menu", children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Apps", description: "Adds Apps to the menu the STEAM button opens, after Library.", checked: menuApps !== false, onChange: (value) => settings.setMenuApps(value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Weather", description: "Adds Weather to the menu the STEAM button opens, after Library (and Apps).", checked: menuWeather === true, onChange: (value) => settings.setMenuWeather(value) }) })] }), SP_JSX.jsx(DFL.PanelSection, { title: "Screensaver", children: !screensaverAvailable() ? (SP_JSX.jsx(DFL.PanelSectionRow, { children: "Needs a newer Steam client, one with the screensaver (Settings \u2192 Customization \u2192 Screensaver)." })) : (SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Shattered Home screensaver", description: "Steam's Game Slideshow with the games of your Games row and their custom art, filling the screen. Turn off the logo, status bar and stats for only the art. Off returns Steam's own.", checked: screensaver.enabled, onChange: (value) => settings.setScreensaver({ enabled: value }) }) }), screensaver.enabled && (SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Logo", description: "The game's logo at the bottom-left, as on Home (its name when it has none).", checked: screensaver.logo, onChange: (value) => settings.setScreensaver({ logo: value }) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Status bar", description: "Clock, battery and connection at the top-right.", checked: screensaver.statusBar, onChange: (value) => settings.setScreensaver({ statusBar: value }) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Stats", description: "A small card at the bottom-right: your play time, the HowLongToBeat time you are working toward and your achievements.", checked: screensaver.stats, onChange: (value) => settings.setScreensaver({ stats: value }) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: previewScreensaver, children: "Preview" }) })] }))] })) }), SP_JSX.jsx(DFL.PanelSection, { title: "HowLongToBeat match", children: game ? (SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsxs(DFL.PanelSectionRow, { children: [SP_JSX.jsx("div", { children: game.name }), SP_JSX.jsx("div", { style: { opacity: 0.7, fontSize: '12px' }, children: match })] }), hltb?.status === 'found' && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => DFL.Navigation.NavigateToExternalWeb(`https://howlongtobeat.com/game/${hltb.gameId}`), children: "Open on HowLongToBeat" }) })), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.TextField, { label: "HowLongToBeat link or ID", value: input, onChange: (e) => setInput(e.target.value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: save, children: "Use this game" }) }), overrideId !== null && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: remove, children: "Remove override" }) }))] })) : (SP_JSX.jsx(DFL.PanelSectionRow, { children: "Open a game page first." })) }), SP_JSX.jsxs(DFL.PanelSection, { title: "Data", children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Pre-load new games automatically", description: "Checks for new installs every 30 minutes and fetches their game info.", checked: autoPreload, onChange: (value) => settings.setAutoPreload(value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", description: fetching.running
+    const spotRows = spotlightRows({ spotlightHome, homeStatusBar, feedTabs, homeRowStyle, homeTopBar }, rowChosen !== RECENT_ROW).filter((r) => !HOME_FOLDER_SKIP.has(r));
+    const flag = (key) => (value) => settings.setFlag(key, value);
+    return (SP_JSX.jsxs(SP_JSX.Fragment, { children: [
+        SP_JSX.jsx(SettingsFolder, { id: "game", title: "Game page", master: { label: "Shattered Home game page", description: "Steam's game page with the Shattered Home look: big art, the Play pill, your stats and HowLongToBeat.", checked: enabled, onChange: (value) => settings.setEnabled(value) }, children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Launch animation", description: "On: when a game starts, its logo glides to the middle over its darkened art, with \"Launching\". Off: Steam's own launch screen.", checked: launchAnimation, onChange: (value) => settings.setLaunchAnimation(value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Game sheet", description: "On: Down from the bottom of a game's page raises a sheet with its trailers and screenshots, your stuff, community content and game info, in place of Steam's tabs. Off: Steam's tabs.", checked: gameSheet, onChange: (value) => settings.setGameSheet(value) }) }), enabled && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Clean look", description: "One row at the bottom: Play, your stats and the store, over the full art. No description or HowLongToBeat cards.", checked: cleanPage, onChange: (value) => settings.setCleanPage(value) }) })), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Game logo", description: "Shows the game's logo instead of its name, on Home and the game page. A game without a logo keeps its name.", checked: gameLogo, onChange: (value) => settings.setGameLogo(value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label: "Hero art", description: HERO_FIT_COPY[heroFit], menuLabel: "Hero art", rgOptions: HERO_FITS.map((fit) => ({ data: fit, label: fit === 'fill' ? 'Fill' : 'Fit' })), selectedOption: heroFit, onChange: (option) => settings.setHeroFit(option.data) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label: "Play button", description: playButtonStyle === 'colored' ? "Colored: filled with the game's colour, as before." : "Glass: see-through, like the game page's other buttons.", menuLabel: "Play button", rgOptions: [{ data: 'glass', label: 'Glass' }, { data: 'colored', label: 'Colored' }], selectedOption: playButtonStyle, onChange: (option) => settings.setPlayButtonStyle(option.data) }) })] }),
+        SP_JSX.jsx(SettingsFolder, { id: "home", title: "Home page", master: { label: "Spotlight Home", description: "Replaces Steam's Home screen with Shattered Home's: your games row over full-screen art, the news and friends sheet below.", checked: spotlightHome, onChange: (value) => settings.setSpotlightHome(value) }, children: spotRows.map((r) => (SP_JSX.jsx(DFL.PanelSectionRow, { children: spotlightRow[r] }, r))) }),
+        SP_JSX.jsx(SettingsFolder, { id: "pill", title: "Home's top pill", master: { label: "Search, Apps and weather pill", description: "A pill at the top-left of Home. Press Up from the games to reach it.", checked: homeTopBar !== false, onChange: (value) => settings.setHomeTopBar(value) } }),
+        SP_JSX.jsx(SettingsFolder, { id: "search", title: "Search page", master: { label: "Shattered Home search", description: "On: Search opens Shattered Home's search page (big art, games, apps, friends, the Store). Off: Steam's own.", checked: searchPage !== false, onChange: flag('searchPage') } }),
+        SP_JSX.jsx(SettingsFolder, { id: "apps", title: "Apps page", master: { label: "Apps page", description: "A page of your apps and web apps, from one Steam collection: in Home's top pill and Steam's menu.", checked: appsPage !== false, onChange: flag('appsPage') }, children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "In Steam's menu", description: "Adds Apps to the menu the STEAM button opens, after Library.", checked: menuApps !== false, onChange: (value) => settings.setMenuApps(value) }) }, "menu")] }),
+        SP_JSX.jsx(SettingsFolder, { id: "weather", title: "Weather", master: { label: "Weather", description: "The temperature in Home's top pill and a full-screen weather page.", checked: weatherPage !== false, onChange: flag('weatherPage') }, children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "In Steam's menu", description: "Adds Weather to the menu the STEAM button opens, after Library (and Apps).", checked: menuWeather === true, onChange: (value) => settings.setMenuWeather(value) }) }, "menu")] }),
+        SP_JSX.jsx(SettingsFolder, { id: "status", title: "Status bar", master: { label: "Status bar", description: "Clock, battery, connection and your status at the top-right, on every page.", checked: homeStatusBar, onChange: (value) => settings.setHomeStatusBar(value) }, children: [spotlightRow.statusAvatar && SP_JSX.jsx(DFL.PanelSectionRow, { children: spotlightRow.statusAvatar }, "avatar")] }),
+        SP_JSX.jsx(SettingsFolder, { id: "volume", title: "Volume slider", master: { label: "Volume slider", description: "A white slider at the top middle while the volume changes, in place of Steam's volume pop-up (Steam's shows while a game runs).", checked: volumeSlider !== false, onChange: flag('volumeSlider') } }),
+        SP_JSX.jsx(SettingsFolder, { id: "steamsettings", title: "Steam Settings style", master: { label: "Steam Settings style", description: "Gives Steam's own Settings pages the Shattered Home look: glass cards and white highlight pills. Off: Steam's usual look.", checked: steamSettingsStyle !== false, onChange: (value) => settings.setSteamSettingsStyle(value) } }),
+        SP_JSX.jsx(SettingsFolder, { id: "screensaver", title: "Screensaver", master: screensaverAvailable() ? { label: "Shattered Home screensaver", description: "Steam's Game Slideshow with the games of your Games row and their custom art, filling the screen. Off returns Steam's own.", checked: screensaver.enabled, onChange: (value) => settings.setScreensaver({ enabled: value }) } : undefined, children: screensaverAvailable() ? [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Logo", description: "The game's logo at the bottom-left, as on Home (its name when it has none).", checked: screensaver.logo, onChange: (value) => settings.setScreensaver({ logo: value }) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Status bar", description: "Clock, battery and connection at the top-right.", checked: screensaver.statusBar, onChange: (value) => settings.setScreensaver({ statusBar: value }) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Stats", description: "A small card at the bottom-right: your play time, the HowLongToBeat time you are working toward and your achievements.", checked: screensaver.stats, onChange: (value) => settings.setScreensaver({ stats: value }) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: previewScreensaver, children: "Preview" }) })] : [SP_JSX.jsx(DFL.PanelSectionRow, { children: "Needs a newer Steam client, one with the screensaver (Settings \u2192 Customization \u2192 Screensaver)." }, "old")] }),
+        SP_JSX.jsx(SettingsFolder, { id: "hltb", title: "HowLongToBeat match", children: [game ? (SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsxs(DFL.PanelSectionRow, { children: [SP_JSX.jsx("div", { children: game.name }), SP_JSX.jsx("div", { style: { opacity: 0.7, fontSize: '12px' }, children: match })] }), hltb?.status === 'found' && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => DFL.Navigation.NavigateToExternalWeb(`https://howlongtobeat.com/game/${hltb.gameId}`), children: "Open on HowLongToBeat" }) })), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.TextField, { label: "HowLongToBeat link or ID", value: input, onChange: (e) => setInput(e.target.value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: save, children: "Use this game" }) }), overrideId !== null && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: remove, children: "Remove override" }) }))] })) : (SP_JSX.jsx(DFL.PanelSectionRow, { children: "Open a game page first." }))] }),
+        SP_JSX.jsx(SettingsFolder, { id: "data", title: "Data", children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Pre-load new games automatically", description: "Checks for new installs every 30 minutes and fetches their game info.", checked: autoPreload, onChange: (value) => settings.setAutoPreload(value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", description: fetching.running
                                 ? `${fetching.found} found so far. You can close this menu.`
                                 : 'Fills in times and descriptions for every installed game, about one per second.', onClick: () => (fetching.running ? fetchAll.stop() : void fetchAll.start()), children: fetching.running
                                 ? `Stop (${fetching.done} / ${fetching.total || '…'})`
                                 : 'Pre-load game info for installed games' }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: async () => {
                                 await cache$5.clear();
                                 toaster.toast({ title: PLUGIN_NAME, body: 'Cached data cleared.' });
-                            }, children: "Clear cached data" }) })] }), SP_JSX.jsx(UpdatesSection, {}), SP_JSX.jsx(DeveloperSection, {})] }));
+                            }, children: "Clear cached data" }) })] }),
+        SP_JSX.jsx(UpdatesSection, {}), SP_JSX.jsx(DeveloperSection, {})] }));
 }
 /** Developer tools, folded away at the bottom of the menu: the game-opening timings, for troubleshooting. */
 function DeveloperSection() {
@@ -20448,12 +20500,13 @@ function HomeTopBar({ hidden, barRef, onDown }) {
     const chipEl = (key, label, icon, onPress, extra) => (actions.current[key] = onPress, SP_JSX.jsx(DFL.Focusable, { className: "gh-top-chip", "data-chip": key, focusClassName: "gh-top-focus", noFocusRing: true, onActivate: onPress, onClick: onPress, onPointerUp: (e) => { e.stopPropagation?.(); onPress(); }, onOKActionDescription: label, children: SP_JSX.jsxs(SP_JSX.Fragment, { children: [icon, extra ?? SP_JSX.jsx("span", { children: label })] }) }, key));
     const kind = weather ? weatherKind(weather.code, weather.day) : null;
     const volRef = SP_REACT.useRef(null);
+    const pillFlags = useSettings();
     const popin = useVolumePopinClass(doc);
     return SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx("span", { ref: marker, style: { display: 'none' } }), doc &&
                 // Drawn inside Home's own canvas (already at Home's scale), not in a body portal: with the controller's focus on
                 // a button outside Steam's page, the STEAM button did not open Steam's menu.
                 SP_JSX.jsxs("div", { className: "gh-topbar-host", style: { position: 'absolute', top: 0, left: 0, width: '100%', height: 0, zIndex: 60, pointerEvents: 'none', opacity: away ? 0 : 1, visibility: away ? 'hidden' : 'visible', transition: away ? 'opacity 200ms, visibility 0s 200ms' : 'opacity 200ms' }, children: [
-                        SP_JSX.jsx("style", { children: TOPBAR_CSS + (popin && !away ? `\n.${popin} { visibility: hidden !important; }` : '') }),
+                        SP_JSX.jsx("style", { children: TOPBAR_CSS + (popin && !away && pillFlags.volumeSlider !== false ? `\n.${popin} { visibility: hidden !important; }` : '') }),
                         SP_JSX.jsx(DFL.Focusable, { className: "gh-topbar", "flow-children": "row", ref: barRef, onButtonDown: (evt) => {
                                 // Left/Right between the buttons here (Home's own d-pad handling would take them otherwise).
                                 const button = Number(evt?.detail?.button);
@@ -20489,11 +20542,11 @@ function HomeTopBar({ hidden, barRef, onDown }) {
                                 onDown?.(evt);
                             }, children: [
                                 chip('search', 'Search', SP_JSX.jsx(SearchIcon, {}), () => { try { DFL.Navigation.Navigate(settings.get().searchPage === false ? '/search/tab/All' : SEARCH_ROUTE); } catch (error) { console.warn(`${LOG_PREFIX} Home: search`, error); } }),
-                                chip('apps', 'Apps', SP_JSX.jsx(AppsIcon, {}), () => { try { DFL.Navigation.Navigate(APPS_ROUTE); } catch (error) { console.warn(`${LOG_PREFIX} Home: Apps`, error); } }),
+                                pillFlags.appsPage !== false && chip('apps', 'Apps', SP_JSX.jsx(AppsIcon, {}), () => { try { DFL.Navigation.Navigate(APPS_ROUTE); } catch (error) { console.warn(`${LOG_PREFIX} Home: Apps`, error); } }),
                                 null,
-                                weather && chip('weather', `${weather.temp}\u00b0`, SP_JSX.jsx(WeatherIcon, { kind: kind.kind, mono: true }), () => { try { DFL.Navigation.Navigate(WEATHER_ROUTE); } catch (error) { console.warn(`${LOG_PREFIX} Home: weather page`, error); } }, SP_JSX.jsx("span", { className: "gh-top-temp", children: `${weather.temp}\u00b0` })),
+                                weather && pillFlags.weatherPage !== false && chip('weather', `${weather.temp}\u00b0`, SP_JSX.jsx(WeatherIcon, { kind: kind.kind, mono: true }), () => { try { DFL.Navigation.Navigate(WEATHER_ROUTE); } catch (error) { console.warn(`${LOG_PREFIX} Home: weather page`, error); } }, SP_JSX.jsx("span", { className: "gh-top-temp", children: `${weather.temp}\u00b0` })),
                             ] }),
-                        SP_JSX.jsx(HomeVolume, { volRef, onDown, onLeft: () => {
+                        pillFlags.volumeSlider !== false && SP_JSX.jsx(HomeVolume, { volRef, onDown, onLeft: () => {
                                 const chips = [...(barRef.current?.querySelectorAll?.('.gh-top-chip') ?? [])];
                                 if (chips.length)
                                     focusElement(chips[chips.length - 1], 'the top bar');
@@ -21728,8 +21781,8 @@ function VolumeFlash() {
 }
 /** The global pieces: the status bar on every page (setting "Status bar") and the volume slider. */
 function SteamWideBars() {
-    const { homeStatusBar } = useSettings();
-    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [homeStatusBar && SP_JSX.jsx(GameStatusBar, { global: true }), SP_JSX.jsx(VolumeFlash, {})] });
+    const { homeStatusBar, volumeSlider } = useSettings();
+    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [homeStatusBar && SP_JSX.jsx(GameStatusBar, { global: true }), volumeSlider !== false && SP_JSX.jsx(VolumeFlash, {})] });
 }
 // ---- Shattered Home: Apps (a page in Steam's main menu showing one Steam collection as a square grid) ----
 const APPS_ROUTE = '/shattered-home/apps';
@@ -22742,9 +22795,9 @@ function menuItemsOf(children) {
 function shatteredMenuEntries() {
     const now = settings.get?.() ?? {};
     const entries = [];
-    if (now.menuApps !== false)
+    if (now.menuApps !== false && now.appsPage !== false)
         entries.push({ key: 'shattered-apps', route: APPS_ROUTE, label: 'Apps', icon: SP_JSX.jsx(AppsIcon, {}) });
-    if (now.menuWeather === true)
+    if (now.menuWeather === true && now.weatherPage !== false)
         entries.push({ key: 'shattered-weather', route: WEATHER_ROUTE, label: 'Weather', icon: SP_JSX.jsx(WeatherGlyph, { kind: weatherNow ? weatherKind(weatherNow.code, weatherNow.day).kind : 'partly' }) });
     return entries;
 }
@@ -36088,14 +36141,43 @@ function runGlanceLibrary() {
  * Starts the built-in Glance Library once Decky has listed its plugins, unless the separate Glance Library plugin is still
  * installed: then both would redraw the Library, so this part waits and Shattered Home's settings offer to move it in.
  */
+function stopGlanceLibrary() {
+    const plugin = glanceState.get().plugin;
+    try {
+        plugin?.onDismount?.();
+    }
+    catch (error) {
+        console.warn(`${LOG_PREFIX} Glance Library stop failed`, error);
+    }
+    glanceState.set({ status: 'off', plugin: null });
+}
 function startGlanceLibrary() {
+    let ready = false;
+    const sync = () => {
+        if (!ready)
+            return;
+        const on = settings.get().glanceLibrary !== false;
+        const status = glanceState.get().status;
+        if (!on) {
+            if (glanceState.get().plugin || status === 'waiting')
+                stopGlanceLibrary();
+            else if (status !== 'separate' && status !== 'moving')
+                glanceState.set({ status: 'off' });
+        }
+        else if (!glanceState.get().plugin && status !== 'separate' && status !== 'moving') {
+            if (glanceInstalledSeparately())
+                glanceState.set({ status: 'separate' });
+            else
+                runGlanceLibrary();
+        }
+    };
+    const unsubscribe = settings.subscribe(sync);
     const timer = setTimeout(() => {
-        if (glanceInstalledSeparately())
-            glanceState.set({ status: 'separate' });
-        else
-            runGlanceLibrary();
+        ready = true;
+        sync();
     }, 2000);
     return () => {
+        unsubscribe?.();
         clearTimeout(timer);
         const plugin = glanceState.get().plugin;
         try {
@@ -36129,22 +36211,32 @@ async function moveGlanceLibraryIn() {
             runGlanceLibrary();
     }, 1500);
 }
-/** Glance Library's part of Shattered Home's settings: its own panel, folded under one row. */
+/** Glance Library's folder in Shattered Home's settings: its switch, and its own settings panel behind "Library settings". */
 function GlanceLibrarySettings() {
     const state = useGlanceState();
-    const [open, setOpen] = SP_REACT.useState(false);
-    if (state.status === 'separate' || state.status === 'moving')
-        return SP_JSX.jsxs(DFL.PanelSection, { title: "Glance Library", children: [
+    const { glanceLibrary } = useSettings();
+    const [open, setOpen] = SP_REACT.useState(openSettingsFolders.has('glance'));
+    const on = glanceLibrary !== false;
+    const master = SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Glance Library", description: "Your Library as Glance Library's grid: collections, TabMaster tabs and the game's art and details beside it. Off: Steam's Library.", checked: on, onChange: (value) => settings.setFlag('glanceLibrary', value) }) });
+    if (on && (state.status === 'separate' || state.status === 'moving'))
+        return SP_JSX.jsxs(DFL.PanelSection, { title: "Glance Library", children: [master,
                 SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx("div", { style: { fontSize: '12px', opacity: 0.8, lineHeight: 1.4 }, children: "Glance Library is now part of Shattered Home. The separate Glance Library plugin is still installed, so the built-in one waits. Moving it in copies your Glance Library settings and uninstalls the separate plugin." }) }),
-                SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", disabled: state.status === 'moving', onClick: moveGlanceLibraryIn, children: state.status === 'moving' ? 'Moving…' : 'Move it into Shattered Home' }) }),
+                SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", disabled: state.status === 'moving', onClick: moveGlanceLibraryIn, children: state.status === 'moving' ? 'Moving\u2026' : 'Move it into Shattered Home' }) }),
             ] });
-    if (state.status === 'failed')
-        return SP_JSX.jsx(DFL.PanelSection, { title: "Glance Library", children: SP_JSX.jsx(DFL.PanelSectionRow, { children: `Could not start: ${state.error ?? 'unknown error'}` }) });
-    if (state.status !== 'running' || !state.plugin)
-        return null;
+    const running = on && state.status === 'running' && state.plugin;
+    const flip = () => {
+        if (open)
+            openSettingsFolders.delete('glance');
+        else
+            openSettingsFolders.add('glance');
+        setOpen(!open);
+    };
     return SP_JSX.jsxs(SP_JSX.Fragment, { children: [
-            SP_JSX.jsx(DFL.PanelSection, { title: "Glance Library", children: SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", description: "The Library's grid, collections and TabMaster tabs.", onClick: () => setOpen((o) => !o), children: open ? 'Hide Library settings' : 'Library settings' }) }) }),
-            open && state.plugin.content,
+            SP_JSX.jsxs(DFL.PanelSection, { title: "Glance Library", children: [master,
+                    on && state.status === 'failed' && SP_JSX.jsx(DFL.PanelSectionRow, { children: `Could not start: ${state.error ?? 'unknown error'}` }),
+                    running && SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: flip, children: open ? 'Hide Glance Library settings' : 'Glance Library settings \u25B8' }) }),
+                ] }),
+            running && open && state.plugin.content,
         ] });
 }
 /** The plugin's previous name. Its settings and cache are carried over by the backend (gameglance migrate). */
