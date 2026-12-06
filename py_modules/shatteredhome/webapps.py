@@ -31,6 +31,8 @@ PROFILE_NAME = "shattered-home-webapps"
 # Chrome's "Can't update Chrome / Reinstall Chrome" bubble: the Flatpak is updated by Discover, not by Chrome, so the
 # warning is wrong here. This flag moves the date Chrome counts as outdated far ahead, which keeps the bubble away.
 NO_OUTDATED_FLAG = "--simulate-outdated-no-au=Tue, 31 Dec 2099 23:59:59 GMT"
+# Touch events on (taps, swipes, pinch zoom) when the Deck's screen sends real touches (see touch.py).
+TOUCH_FLAG = "--touch-events=enabled"
 
 
 def _run(args: list[str], timeout: float = 20) -> tuple[int, str]:
@@ -88,6 +90,7 @@ def launch(url: str, tv: bool, home: str, kiosk: bool = True) -> dict[str, str]:
         "--disable-session-crashed-bubble", "--disable-infobars", "--hide-crash-restore-bubble",
         "--autoplay-policy=no-user-gesture-required",
         NO_OUTDATED_FLAG,
+        TOUCH_FLAG,
     ]
     if tv:
         args.append(f"--user-agent={TV_USER_AGENT}")
@@ -132,7 +135,7 @@ def read_shortcuts_vdf(data: bytes) -> list[dict[str, Any]]:
 
 
 def web_apps_to_update(home: str) -> list[dict[str, Any]]:
-    """Web apps made by an older version (launch flag missing, older TV identity): app ids and their launch line now."""
+    """Web apps made by an older version (a launch flag missing, older TV identity): app ids and their launch line now."""
     out: list[dict[str, Any]] = []
     base = os.path.join(home, ".local", "share", "Steam", "userdata")
     try:
@@ -156,6 +159,9 @@ def web_apps_to_update(home: str) -> list[dict[str, Any]]:
             if not any(a.startswith("--simulate-outdated-no-au") for a in args):
                 # the flag goes before the address (the last argument)
                 args.insert(len(args) - 1 if args and is_web_url(args[-1]) else len(args), NO_OUTDATED_FLAG)
+                changed = True
+            if TOUCH_FLAG not in args:
+                args.insert(len(args) - 1 if args and is_web_url(args[-1]) else len(args), TOUCH_FLAG)
                 changed = True
             for i, a in enumerate(args):
                 if a.startswith("--user-agent=") and a != f"--user-agent={TV_USER_AGENT}":

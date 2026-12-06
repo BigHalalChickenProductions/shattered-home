@@ -11,6 +11,7 @@ from shatteredhome.kv import KvStore
 from shatteredhome.lutris import LutrisLibrary, lutris_db_paths
 from shatteredhome.migrate import OLD_PLUGIN_DIRS, carry_over, old_data_path
 from shatteredhome import weather, webapps
+from shatteredhome.touch import TouchKeeper
 from shatteredhome.glance_backend import GlanceMethods
 from shatteredhome.store_lookup import RegistryCache, key_for_appid, store_for_appid
 
@@ -123,6 +124,16 @@ class Plugin(GlanceMethods):
         # The installed version, from package.json at install time (Decky's environment); the updater compares it.
         return decky.DECKY_PLUGIN_VERSION
 
+    async def _keep_touch(self):
+        loop = asyncio.get_event_loop()
+        while True:
+            try:
+                await asyncio.to_thread(self._touch.tick, loop.time())
+            except Exception:
+                decky.logger.exception("[shattered-home] touch keeper failed")
+                return
+            await asyncio.sleep(0.5)
+
     async def _main(self):
         decky.logger.info("[shattered-home] backend started")
         # Web apps: keeps the controller script in every page of the web-app Chrome while one is open.
@@ -130,6 +141,10 @@ class Plugin(GlanceMethods):
         self._injector = webapps.Injector(lambda m: decky.logger.info(f"[shattered-home] {m}"),
                                           on_keyboard=lambda: decky.emit("webapp_keyboard"))
         self._injector_task = asyncio.get_event_loop().create_task(self._injector.run())
+        # Web apps: the touchscreen as real touches (not a mouse) while one has the focus.
+        self._touch = TouchKeeper(lambda: webapps.web_app_ids(decky.DECKY_USER_HOME),
+                                  lambda m: decky.logger.info(f"[shattered-home] {m}"))
+        self._touch_task = asyncio.get_event_loop().create_task(self._keep_touch())
         # Our own log records each start-up and where it is, so a report can show the location without an error.
         try:
             now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
@@ -145,4 +160,10 @@ class Plugin(GlanceMethods):
         task = getattr(self, "_injector_task", None)
         if task:
             task.cancel()
+        touch_task = getattr(self, "_touch_task", None)
+        if touch_task:
+            touch_task.cancel()
+        touch = getattr(self, "_touch", None)
+        if touch:
+            touch.close()
         decky.logger.info("[shattered-home] backend stopped")

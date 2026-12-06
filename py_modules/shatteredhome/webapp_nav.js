@@ -251,4 +251,60 @@
 
   // a mouse or touch takes over from the highlight; the controller brings it back
   addEventListener('pointerdown', () => { if (current) current.classList.remove(FOCUS); current = null; }, true);
+
+  // ---- touch ----
+  // Shattered Home asks gamescope to send the Deck screen's touches through as real touches (taps, swipes, pinch zoom:
+  // Chrome handles them as on a phone). Where the screen still arrives as a mouse (gamescope's default), a drag with
+  // the button down scrolls the page or panel under it like a finger, instead of selecting text; a tap still clicks.
+  // The trackpad's mouse and the sticks stay as they are.
+  let realTouch = false;
+  addEventListener('touchstart', () => { realTouch = true; }, { capture: true, passive: true });
+  const scrollable = (el) => {
+    for (let n = el; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      const y = /(auto|scroll|overlay)/.test(s.overflowY) && n.scrollHeight > n.clientHeight + 1;
+      const x = /(auto|scroll|overlay)/.test(s.overflowX) && n.scrollWidth > n.clientWidth + 1;
+      if (x || y) return n;
+    }
+    return document.scrollingElement || document.documentElement;
+  };
+  let drag = null;
+  let swallowClick = false;
+  addEventListener('mousedown', (e) => {
+    if (realTouch || e.button !== 0 || tvSite()) return;
+    if (e.target.closest?.('input, textarea, select, [contenteditable=true], [contenteditable=""], video, [role=slider], [draggable=true]')) return;
+    drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, el: scrollable(e.target), t: performance.now(), vx: 0, vy: 0 };
+  }, true);
+  addEventListener('mousemove', (e) => {
+    if (!drag) return;
+    if (!(e.buttons & 1)) { drag = null; return; }
+    if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 10) return;
+    drag.moved = true;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y, now = performance.now(), dt = Math.max(1, now - drag.t);
+    drag.el.scrollBy(-dx, -dy);
+    drag.vx = -dx / dt; drag.vy = -dy / dt;
+    drag.x = e.clientX; drag.y = e.clientY; drag.t = now;
+    e.preventDefault();
+    getSelection?.()?.removeAllRanges?.();
+  }, true);
+  addEventListener('mouseup', () => {
+    if (!drag) return;
+    if (drag.moved) {
+      swallowClick = true;
+      setTimeout(() => { swallowClick = false; }, 0);
+      // a flick keeps going for a moment, slowing down
+      let { vx, vy } = drag;
+      const el = drag.el;
+      const glide = () => {
+        if (Math.abs(vx) < 0.02 && Math.abs(vy) < 0.02) return;
+        el.scrollBy(vx * 16, vy * 16);
+        vx *= 0.94; vy *= 0.94;
+        requestAnimationFrame(glide);
+      };
+      requestAnimationFrame(glide);
+    }
+    drag = null;
+  }, true);
+  addEventListener('click', (e) => { if (swallowClick) { e.preventDefault(); e.stopPropagation(); swallowClick = false; } }, true);
+  addEventListener('dragstart', (e) => { if (drag) e.preventDefault(); }, true);
 })();
