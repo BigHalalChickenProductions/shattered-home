@@ -3593,7 +3593,7 @@ function readScreensaverOptions(raw) {
 }
 
 const KEY$2 = 'settings';
-const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true, appsPage: true, weatherPage: true, volumeSlider: true, glanceLibrary: true, pillSearch: true, pillLabels: true, searchStore: true, searchFriends: true, searchKeyboard: true, searchRecents: true, appsColumns: 7, appsOffHome: true, weatherPill: true, weatherUnits: 'auto', statusBatteryPercent: true, statusControllers: true, statusDownloads: true, volumePercent: true, volumeHold: 2, volumeInGames: false, ssBlur: true, ssRound: false, weatherInApps: false, haptics: true, hapticStrength: 'medium' };
+const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true, appsPage: true, weatherPage: true, volumeSlider: true, glanceLibrary: true, pillSearch: true, pillLabels: true, searchStore: true, searchFriends: true, searchKeyboard: true, searchRecents: true, appsColumns: 7, appsOffHome: true, weatherPill: true, weatherUnits: 'auto', statusBatteryPercent: true, statusControllers: true, statusDownloads: true, volumePercent: true, volumeHold: 2, volumeInGames: false, ssBlur: true, ssRound: false, weatherInApps: false, haptics: true, hapticStrength: 'medium', hapticMethod: 'auto' };
 function createSettingsStore(kv) {
     let current = { ...DEFAULTS };
     let retained = {};
@@ -3633,6 +3633,7 @@ function createSettingsStore(kv) {
                 weatherUnits: raw?.weatherUnits === 'f' || raw?.weatherUnits === 'c' ? raw.weatherUnits : 'auto',
                 volumeHold: [1, 2, 3, 4].includes(raw?.volumeHold) ? raw.volumeHold : DEFAULTS.volumeHold,
                 hapticStrength: ['light', 'medium', 'strong'].includes(raw?.hapticStrength) ? raw.hapticStrength : 'medium',
+                hapticMethod: typeof raw?.hapticMethod === 'string' ? raw.hapticMethod : 'auto',
                 appsCollection: typeof raw?.appsCollection === 'string' ? raw.appsCollection : '',
                 homeRow: typeof raw?.homeRow === 'string' && raw.homeRow !== '' ? raw.homeRow : DEFAULTS.homeRow,
                 homeRowSort: rowSortOf(raw?.homeRowSort),
@@ -4562,7 +4563,7 @@ function SettingsPanel() {
         ] }),
         SP_JSX.jsx(SettingsFolder, { id: "haptics", title: "Haptics", master: { label: "Haptics", description: "A light tick in the trackpads as you move through Home, the Library, Apps and menus; a firmer one on A. Not in games.", checked: opts.haptics !== false, onChange: flag('haptics') }, children: [
             pickRow('hapticStrength', "Strength", "How strong the ticks are.", [['light', 'Light'], ['medium', 'Medium'], ['strong', 'Strong']]),
-            SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => { hapticLastAt = 0; hapticTick(true); }, children: "Try it" }) }, "try"),
+            SP_JSX.jsx(HapticTest, {}, "test"),
         ] }),
         SP_JSX.jsx(SettingsFolder, { id: "steamsettings", title: "Steam Settings style", master: { label: "Steam Settings style", description: "Gives Steam's own Settings pages the Shattered Home look: glass cards and white highlight pills. Off: Steam's usual look.", checked: steamSettingsStyle !== false, onChange: (value) => settings.setSteamSettingsStyle(value) }, children: [
             tog('ssBlur', "Blur behind cards", "The frosted-glass blur. Off: plain see-through cards, lighter on the Deck."),
@@ -21844,6 +21845,59 @@ const HAPTIC_STRENGTH = { light: 1, medium: 2, strong: 3 };
 let hapticController = 0;
 let hapticLastAt = 0;
 let hapticWarned = false;
+/** The controllers Steam lists (their indexes), to send the tick to. */
+let hapticControllers = [];
+let hapticListening = false;
+function listenForControllers() {
+    if (hapticListening)
+        return;
+    hapticListening = true;
+    try {
+        globalThis.SteamClient?.Input?.RegisterForControllerListChanges?.((list) => {
+            const found = (Array.isArray(list) ? list : []).map((c) => c?.nControllerIndex ?? c?.unControllerIndex ?? c?.controllerIndex).filter((i) => Number.isInteger(i));
+            if (found.length)
+                hapticControllers = found;
+        });
+    }
+    catch {
+        // no list: index 0
+    }
+}
+const hapticIndexes = () => (hapticControllers.length ? hapticControllers : [hapticController]);
+/**
+ * Ways Steam may play a tick. Steam does not document its client's haptic calls, so the settings' "Test" plays each
+ * that this Steam has (numbered) and the user picks the one they felt (hapticMethod); "auto" plays them all.
+ */
+const HAPTIC_METHODS = [
+    { id: 'tick', name: 'Tick', has: (I) => typeof I?.TriggerSimpleHapticEvent === 'function', play: (I, i, lvl, firm) => I.TriggerSimpleHapticEvent(i, firm ? 2 : 1, lvl, 0, 0) },
+    { id: 'both', name: 'Both pads', has: (I) => typeof I?.TriggerSimpleHapticEvent === 'function', play: (I, i, lvl, firm) => { const v = Math.min(255, (firm ? 2 : 1) * lvl * 40); I.TriggerSimpleHapticEvent(i, 3, v, 0, v, 0); } },
+    { id: 'pulse', name: 'Pulse', has: (I) => typeof I?.TriggerHapticPulse === 'function', play: (I, i, lvl, firm) => { const us = (firm ? 2 : 1) * lvl * 6000; I.TriggerHapticPulse(i, 0, us); I.TriggerHapticPulse(i, 1, us); } },
+    { id: 'vibration', name: 'Vibration', has: (I) => typeof I?.TriggerVibration === 'function', play: (I, i, lvl, firm) => { const v = Math.min(65535, (firm ? 2 : 1) * lvl * 9000); I.TriggerVibration(i, v, v); } },
+    { id: 'rumble', name: 'Rumble', has: (I) => typeof I?.TriggerRumble === 'function', play: (I, i, lvl, firm) => { const v = Math.min(65535, (firm ? 2 : 1) * lvl * 9000); I.TriggerRumble(i, v, v); } },
+    { id: 'gamepad', name: 'Gamepad', has: () => [...(globalThis.navigator?.getGamepads?.() ?? [])].some((g) => g?.vibrationActuator), play: (I, i, lvl, firm) => { for (const g of navigator.getGamepads()) g?.vibrationActuator?.playEffect?.('dual-rumble', { duration: (firm ? 60 : 30) * lvl, strongMagnitude: 0.25 * lvl, weakMagnitude: 0.25 * lvl }); } },
+];
+function availableHapticMethods() {
+    const I = globalThis.SteamClient?.Input;
+    return HAPTIC_METHODS.filter((m) => { try { return m.has(I); } catch { return false; } });
+}
+/** Steam's own haptic-looking calls, for the settings' test (what this Steam offers). */
+function steamHapticCalls() {
+    const I = globalThis.SteamClient?.Input ?? {};
+    return Object.keys(I).filter((k) => /haptic|rumble|vibrat|feedback/i.test(k));
+}
+function playHaptic(method, firm, level) {
+    const I = globalThis.SteamClient?.Input;
+    for (const index of hapticIndexes())
+        try {
+            method.play(I, index, level, firm);
+        }
+        catch (error) {
+            if (!hapticWarned) {
+                hapticWarned = true;
+                console.warn(`${LOG_PREFIX} haptics (${method.id}) failed`, error);
+            }
+        }
+}
 function hapticTick(firm = false) {
     const now = Date.now();
     if (now - hapticLastAt < 45)
@@ -21852,30 +21906,42 @@ function hapticTick(firm = false) {
     const opts = settings.get();
     if (opts.haptics === false || steamGameRunning())
         return;
+    listenForControllers();
     const level = HAPTIC_STRENGTH[opts.hapticStrength] ?? 2;
-    const input = globalThis.SteamClient?.Input;
-    try {
-        if (typeof input?.TriggerSimpleHapticEvent === 'function') {
-            // (controller, location: both pads, intensity, gain dB, other intensity, other gain dB)
-            const intensity = (firm ? 2 : 1) * level;
-            input.TriggerSimpleHapticEvent(hapticController, 3, intensity, firm ? 0 : -4, intensity, firm ? 0 : -4);
-        }
-        else if (typeof input?.TriggerHapticPulse === 'function') {
-            const us = (firm ? 900 : 450) * level;
-            input.TriggerHapticPulse(hapticController, 0, us);
-            input.TriggerHapticPulse(hapticController, 1, us);
-        }
-        else if (!hapticWarned) {
-            hapticWarned = true;
-            console.warn(`${LOG_PREFIX} haptics: Steam offers no haptic call here`, Object.keys(input ?? {}).filter((k) => /haptic|rumble|vibrat/i.test(k)));
-        }
+    const methods = availableHapticMethods();
+    const chosen = methods.filter((m) => opts.hapticMethod === 'auto' || m.id === opts.hapticMethod);
+    if (!chosen.length && !hapticWarned) {
+        hapticWarned = true;
+        console.warn(`${LOG_PREFIX} haptics: no haptic call found`, steamHapticCalls());
     }
-    catch (error) {
-        if (!hapticWarned) {
-            hapticWarned = true;
-            console.warn(`${LOG_PREFIX} haptics failed`, error);
+    for (const m of chosen)
+        playHaptic(m, firm, level);
+}
+/** The Haptics folder's test: plays each way in turn, numbered, and keeps the one the user felt. */
+function HapticTest() {
+    const { hapticMethod } = useSettings();
+    const [playing, setPlaying] = SP_REACT.useState(-1);
+    const methods = availableHapticMethods();
+    const calls = steamHapticCalls();
+    const run = async () => {
+        listenForControllers();
+        const level = HAPTIC_STRENGTH.strong;
+        for (let n = 0; n < methods.length; n += 1) {
+            setPlaying(n);
+            for (let k = 0; k < 3; k += 1) {
+                playHaptic(methods[n], true, level);
+                await new Promise((r) => setTimeout(r, 180));
+            }
+            await new Promise((r) => setTimeout(r, 900));
         }
-    }
+        setPlaying(-1);
+    };
+    const chosen = methods.find((m) => m.id === hapticMethod);
+    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [
+            SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", disabled: playing >= 0 || methods.length === 0, onClick: run, description: methods.length ? `Plays ${methods.length} kinds of buzz, numbered; pick the one you felt below.` : `This Steam shows no haptic call (${calls.join(', ') || 'none'}).`, children: playing >= 0 ? `Playing ${playing + 1} of ${methods.length}: ${methods[playing].name}…` : 'Test haptics' }) }),
+            methods.length > 0 && SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label: "The one you felt", description: chosen ? `Using ${chosen.name}.` : 'Auto: plays every kind at once.', menuLabel: "The one you felt", rgOptions: [{ data: 'auto', label: 'Auto (all)' }, ...methods.map((m, n) => ({ data: m.id, label: `${n + 1}. ${m.name}` }))], selectedOption: chosen ? hapticMethod : 'auto', onChange: (o) => void settings.setOption('hapticMethod', o.data) }) }),
+            SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx("div", { style: { fontSize: '11px', opacity: 0.6, lineHeight: 1.4 }, children: `Steam's calls: ${calls.join(', ') || 'none'} · controllers: ${hapticIndexes().join(', ')}` }) }),
+        ] });
 }
 /** Listens to the controller in Steam's window: a tick when a direction moves the selection, a firmer one on A. */
 function HapticsOnNavigation() {
