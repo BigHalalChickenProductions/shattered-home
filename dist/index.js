@@ -3593,7 +3593,7 @@ function readScreensaverOptions(raw) {
 }
 
 const KEY$2 = 'settings';
-const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true, appsPage: true, weatherPage: true, volumeSlider: true, glanceLibrary: true, pillSearch: true, pillLabels: true, searchStore: true, searchFriends: true, searchKeyboard: true, searchRecents: true, appsColumns: 7, appsOffHome: true, weatherPill: true, weatherUnits: 'auto', statusBatteryPercent: true, statusControllers: true, statusDownloads: true, volumePercent: true, volumeHold: 2, volumeInGames: false, ssBlur: true, ssRound: false };
+const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true, appsPage: true, weatherPage: true, volumeSlider: true, glanceLibrary: true, pillSearch: true, pillLabels: true, searchStore: true, searchFriends: true, searchKeyboard: true, searchRecents: true, appsColumns: 7, appsOffHome: true, weatherPill: true, weatherUnits: 'auto', statusBatteryPercent: true, statusControllers: true, statusDownloads: true, volumePercent: true, volumeHold: 2, volumeInGames: false, ssBlur: true, ssRound: false, weatherInApps: false, haptics: true, hapticStrength: 'medium' };
 function createSettingsStore(kv) {
     let current = { ...DEFAULTS };
     let retained = {};
@@ -3628,10 +3628,11 @@ function createSettingsStore(kv) {
                 weatherPage: pick('weatherPage'),
                 volumeSlider: pick('volumeSlider'),
                 glanceLibrary: pick('glanceLibrary'),
-                ...Object.fromEntries(['pillSearch', 'pillLabels', 'searchStore', 'searchFriends', 'searchKeyboard', 'searchRecents', 'appsOffHome', 'weatherPill', 'statusBatteryPercent', 'statusControllers', 'statusDownloads', 'volumePercent', 'volumeInGames', 'ssBlur', 'ssRound'].map((k) => [k, pick(k)])),
+                ...Object.fromEntries(['pillSearch', 'pillLabels', 'searchStore', 'searchFriends', 'searchKeyboard', 'searchRecents', 'appsOffHome', 'weatherPill', 'statusBatteryPercent', 'statusControllers', 'statusDownloads', 'volumePercent', 'volumeInGames', 'ssBlur', 'ssRound', 'weatherInApps', 'haptics'].map((k) => [k, pick(k)])),
                 appsColumns: [5, 6, 7, 8].includes(raw?.appsColumns) ? raw.appsColumns : DEFAULTS.appsColumns,
                 weatherUnits: raw?.weatherUnits === 'f' || raw?.weatherUnits === 'c' ? raw.weatherUnits : 'auto',
                 volumeHold: [1, 2, 3, 4].includes(raw?.volumeHold) ? raw.volumeHold : DEFAULTS.volumeHold,
+                hapticStrength: ['light', 'medium', 'strong'].includes(raw?.hapticStrength) ? raw.hapticStrength : 'medium',
                 appsCollection: typeof raw?.appsCollection === 'string' ? raw.appsCollection : '',
                 homeRow: typeof raw?.homeRow === 'string' && raw.homeRow !== '' ? raw.homeRow : DEFAULTS.homeRow,
                 homeRowSort: rowSortOf(raw?.homeRowSort),
@@ -4546,6 +4547,7 @@ function SettingsPanel() {
         ] }),
         SP_JSX.jsx(SettingsFolder, { id: "weather", title: "Weather", master: { label: "Weather", description: "The temperature in Home's top pill and a full-screen weather page.", checked: weatherPage !== false, onChange: flag('weatherPage') }, children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "In Steam's menu", description: "Adds Weather to the menu the STEAM button opens, after Library (and Apps).", checked: menuWeather === true, onChange: (value) => settings.setMenuWeather(value) }) }, "menu"),
             tog('weatherPill', "In Home's top pill", "The temperature and its icon in the pill; A opens the weather page."),
+            tog('weatherInApps', "On the Apps page", "Weather as the first app on the Apps page, with today's sky and temperature.", false),
             pickRow('weatherUnits', "Units", "Auto: \u00b0F in the US (and a few other countries), \u00b0C elsewhere.", [['auto', 'Auto'], ['f', '\u00b0F'], ['c', '\u00b0C']]),
         ] }),
         SP_JSX.jsx(SettingsFolder, { id: "status", title: "Status bar", master: { label: "Status bar", description: "Clock, battery, connection and your status at the top-right, on every page.", checked: homeStatusBar, onChange: (value) => settings.setHomeStatusBar(value) }, children: [spotlightRow.statusAvatar && SP_JSX.jsx(DFL.PanelSectionRow, { children: spotlightRow.statusAvatar }, "avatar"),
@@ -4557,6 +4559,10 @@ function SettingsPanel() {
             tog('volumePercent', "Percentage", "The volume as a number at the slider's end."),
             pickRow('volumeHold', "Stays for", "How long the slider stays after the volume changes.", [[1, '1 second'], [2, '2 seconds'], [3, '3 seconds'], [4, '4 seconds']]),
             tog('volumeInGames', "In games too", "Also in place of Steam's pop-up while a game is running.", false),
+        ] }),
+        SP_JSX.jsx(SettingsFolder, { id: "haptics", title: "Haptics", master: { label: "Haptics", description: "A light tick in the trackpads as you move through Home, the Library, Apps and menus; a firmer one on A. Not in games.", checked: opts.haptics !== false, onChange: flag('haptics') }, children: [
+            pickRow('hapticStrength', "Strength", "How strong the ticks are.", [['light', 'Light'], ['medium', 'Medium'], ['strong', 'Strong']]),
+            SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => { hapticLastAt = 0; hapticTick(true); }, children: "Try it" }) }, "try"),
         ] }),
         SP_JSX.jsx(SettingsFolder, { id: "steamsettings", title: "Steam Settings style", master: { label: "Steam Settings style", description: "Gives Steam's own Settings pages the Shattered Home look: glass cards and white highlight pills. Off: Steam's usual look.", checked: steamSettingsStyle !== false, onChange: (value) => settings.setSteamSettingsStyle(value) }, children: [
             tog('ssBlur', "Blur behind cards", "The frosted-glass blur. Off: plain see-through cards, lighter on the Deck."),
@@ -21829,10 +21835,73 @@ function VolumeFlash() {
                                 ] }) }),
                     ] }), doc.body)] });
 }
+/**
+ * Haptics: a short tick in the Deck's trackpads as the selection moves through Steam's pages (Home, the Library, Apps,
+ * Search, Weather, menus), a firmer one for A. Steam's own client call (SteamClient.Input) on the controller that last
+ * pressed something; not while a game is running. Setting "Haptics" (and its strength).
+ */
+const HAPTIC_STRENGTH = { light: 1, medium: 2, strong: 3 };
+let hapticController = 0;
+let hapticLastAt = 0;
+let hapticWarned = false;
+function hapticTick(firm = false) {
+    const now = Date.now();
+    if (now - hapticLastAt < 45)
+        return;
+    hapticLastAt = now;
+    const opts = settings.get();
+    if (opts.haptics === false || steamGameRunning())
+        return;
+    const level = HAPTIC_STRENGTH[opts.hapticStrength] ?? 2;
+    const input = globalThis.SteamClient?.Input;
+    try {
+        if (typeof input?.TriggerSimpleHapticEvent === 'function') {
+            // (controller, location: both pads, intensity, gain dB, other intensity, other gain dB)
+            const intensity = (firm ? 2 : 1) * level;
+            input.TriggerSimpleHapticEvent(hapticController, 3, intensity, firm ? 0 : -4, intensity, firm ? 0 : -4);
+        }
+        else if (typeof input?.TriggerHapticPulse === 'function') {
+            const us = (firm ? 900 : 450) * level;
+            input.TriggerHapticPulse(hapticController, 0, us);
+            input.TriggerHapticPulse(hapticController, 1, us);
+        }
+        else if (!hapticWarned) {
+            hapticWarned = true;
+            console.warn(`${LOG_PREFIX} haptics: Steam offers no haptic call here`, Object.keys(input ?? {}).filter((k) => /haptic|rumble|vibrat/i.test(k)));
+        }
+    }
+    catch (error) {
+        if (!hapticWarned) {
+            hapticWarned = true;
+            console.warn(`${LOG_PREFIX} haptics failed`, error);
+        }
+    }
+}
+/** Listens to the controller in Steam's window: a tick when a direction moves the selection, a firmer one on A. */
+function HapticsOnNavigation() {
+    const [win, setWin] = SP_REACT.useState(null);
+    const marker = SP_REACT.useCallback((el) => { if (el) setWin(el.ownerDocument?.defaultView ?? null); }, []);
+    SP_REACT.useEffect(() => {
+        if (!win)
+            return undefined;
+        const onButton = (e) => {
+            const button = Number(e?.detail?.button);
+            if (Number.isInteger(e?.detail?.controllerIndex ?? e?.detail?.nController))
+                hapticController = e.detail.controllerIndex ?? e.detail.nController;
+            if (button >= 9 && button <= 12)
+                hapticTick(false);
+            else if (button === 1)
+                hapticTick(true);
+        };
+        win.addEventListener('vgp_onbuttondown', onButton, true);
+        return () => win.removeEventListener('vgp_onbuttondown', onButton, true);
+    }, [win]);
+    return SP_JSX.jsx("span", { ref: marker, style: { display: 'none' } });
+}
 /** The global pieces: the status bar on every page (setting "Status bar") and the volume slider. */
 function SteamWideBars() {
     const { homeStatusBar, volumeSlider } = useSettings();
-    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [homeStatusBar && SP_JSX.jsx(GameStatusBar, { global: true }), volumeSlider !== false && SP_JSX.jsx(VolumeFlash, {})] });
+    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [homeStatusBar && SP_JSX.jsx(GameStatusBar, { global: true }), volumeSlider !== false && SP_JSX.jsx(VolumeFlash, {}), SP_JSX.jsx(HapticsOnNavigation, {})] });
 }
 // ---- Shattered Home: Apps (a page in Steam's main menu showing one Steam collection as a square grid) ----
 const APPS_ROUTE = '/shattered-home/apps';
@@ -22054,6 +22123,29 @@ function useAppArt(appId) {
     }, [appId, urls]);
     return art;
 }
+/** The Weather page, shown as an app on the Apps page. */
+const WEATHER_APP = { kind: 'weather', appId: 0, name: 'Weather', installed: true, lastPlayed: 0 };
+function WeatherAppTile({ first, onFocused }) {
+    const ref = SP_REACT.useRef(null);
+    const w = useWeather(true);
+    const kind = w ? weatherKind(w.code, w.day) : null;
+    const open = () => {
+        try {
+            DFL.Navigation.Navigate(WEATHER_ROUTE);
+        }
+        catch (error) {
+            console.warn(`${LOG_PREFIX} could not open the weather page`, error);
+        }
+    };
+    return SP_JSX.jsx(DFL.Focusable, { ref, className: "sh-app", focusClassName: "sh-app-focus", noFocusRing: true, preferredFocus: first, style: { '--sh-glow': 'rgba(140,200,255,.7)' }, onFocus: (e) => onFocused?.(WEATHER_APP, ref.current ?? e?.currentTarget), onActivate: open, onClick: open, onOKActionDescription: 'Open', children: SP_JSX.jsxs(SP_JSX.Fragment, { children: [
+                SP_JSX.jsxs("div", { className: "sh-app-box sh-app-weather", style: { background: wxSky(kind?.kind ?? 'cloud') }, children: [
+                        SP_JSX.jsx("div", { className: "sh-app-weather-icon", children: SP_JSX.jsx(WeatherIcon, { kind: kind?.kind ?? 'partly' }) }),
+                        SP_JSX.jsx("div", { className: "sh-app-weather-temp", children: w ? `${w.temp}°` : '' }),
+                        SP_JSX.jsx("div", { className: "sh-app-shine" }),
+                    ] }),
+                SP_JSX.jsx("div", { className: "sh-app-label", children: "Weather" }),
+            ] }) });
+}
 function AppTile({ app, first, collectionId, onFocused, big = false }) {
     const art = useAppArt(app.appId);
     const ref = SP_REACT.useRef(null);
@@ -22094,6 +22186,9 @@ const APPS_CSS = `
 .sh-app-art { width: 100%; height: 100%; object-fit: cover; display: block; }
 .sh-app-shine { position: absolute; inset: 0; background: linear-gradient(160deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,0) 38%); opacity: 0; transition: opacity 200ms ease; pointer-events: none; }
 .sh-app-name { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px; font-size: 16px; font-weight: 700; background: linear-gradient(135deg, rgba(255,255,255,.12), rgba(255,255,255,.03)); }
+.sh-app-weather { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.sh-app-weather-icon { font-size: 64px; line-height: 0; filter: drop-shadow(0 6px 14px rgba(0,0,0,.4)); }
+.sh-app-weather-temp { font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
 .sh-app-badge { position: absolute; left: 10px; bottom: 10px; font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px; background: rgba(0,0,0,.65); backdrop-filter: blur(6px); }
 .sh-app-label { font-size: 14px; font-weight: 600; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .65; transition: opacity 200ms ease; padding: 0 4px; }
 .sh-app.sh-app-focus .sh-app-box { transform: scale(1.08); box-shadow: 0 0 0 3px #fff, 0 0 34px 4px var(--sh-glow), 0 22px 44px -14px rgba(0,0,0,.95); }
@@ -22358,8 +22453,10 @@ function AppsPage() {
     const showRecent = recent.length >= 2 && apps.length > 6;
     const rows = [];
     const cols = [5, 6, 7, 8].includes(settings.get().appsColumns) ? settings.get().appsColumns : APPS_COLUMNS;
-    for (let i = 0; i < apps.length; i += cols)
-        rows.push(apps.slice(i, i + cols));
+    // The Weather page as the first app (setting "Weather on the Apps page").
+    const gridApps = settings.get().weatherInApps === true && settings.get().weatherPage !== false ? [WEATHER_APP, ...apps] : apps;
+    for (let i = 0; i < gridApps.length; i += cols)
+        rows.push(gridApps.slice(i, i + cols));
     const [focused, setFocusedApp] = SP_REACT.useState(null);
     const scrollRef = SP_REACT.useRef(null);
     /**
@@ -22429,7 +22526,7 @@ function AppsPage() {
                                     showRecent && SP_JSX.jsx("div", { className: "sh-apps-section", children: "Recently used" }),
                                     showRecent && SP_JSX.jsx(DFL.Focusable, { className: "sh-apps-recent", "flow-children": "row", children: recent.map((app, i) => SP_JSX.jsx(AppTile, { app, big: true, first: i === 0, collectionId: chosen?.id ?? null, onFocused: setFocused }, `r${app.appId}`)) }),
                                     SP_JSX.jsxs("div", { className: "sh-apps-section", children: ["All apps", SP_JSX.jsx("span", { children: apps.length })] }),
-                                    SP_JSX.jsx(DFL.Focusable, { className: "sh-apps-grid", "flow-children": "column", children: rows.map((row, r) => SP_JSX.jsx(DFL.Focusable, { className: "sh-apps-row", style: { '--sh-apps-cols': String(cols) }, "flow-children": "row", navEntryPreferPosition: NAV_MAINTAIN_X, children: row.map((app, i) => SP_JSX.jsx(AppTile, { app, first: !showRecent && r === 0 && i === 0, collectionId: chosen?.id ?? null, onFocused: setFocused }, app.appId)) }, r)) }),
+                                    SP_JSX.jsx(DFL.Focusable, { className: "sh-apps-grid", "flow-children": "column", children: rows.map((row, r) => SP_JSX.jsx(DFL.Focusable, { className: "sh-apps-row", style: { '--sh-apps-cols': String(cols) }, "flow-children": "row", navEntryPreferPosition: NAV_MAINTAIN_X, children: row.map((app, i) => app === WEATHER_APP ? SP_JSX.jsx(WeatherAppTile, { first: !showRecent && r === 0 && i === 0, onFocused: setFocused }, 'weather') : SP_JSX.jsx(AppTile, { app, first: !showRecent && r === 0 && i === 0, collectionId: chosen?.id ?? null, onFocused: setFocused }, app.appId)) }, r)) }),
                                 ] }),
                     ] }) }),
         ] }) });
@@ -22822,7 +22919,7 @@ function SearchPage() {
             SP_JSX.jsx("div", { className: "sh-s-scroll", ref: (el) => { scrollRef.current = el; pageRef.current = el; }, onScroll: (e) => { if (e.currentTarget.scrollLeft) e.currentTarget.scrollLeft = 0; }, children: SP_JSX.jsxs(DFL.Focusable, { "flow-children": "column", children: [
                         SP_JSX.jsx("div", { className: "sh-s-kicker", children: "Search" }),
                         SP_JSX.jsxs(DFL.Focusable, { className: "sh-s-barrow", "flow-children": "row", onButtonDown: blockUp, children: [
-                                SP_JSX.jsxs("div", { className: "sh-s-bar", children: [SP_JSX.jsx(SearchIcon2, {}), SP_JSX.jsx("div", { className: "sh-s-field", children: SP_JSX.jsx(DFL.TextField, { value: query, placeholder: 'Games, apps, friends, the Store…', onChange: (e) => setQuery(e?.target?.value ?? ''), onFocus: toTop, onKeyDown: (e) => { if (e?.key === 'Enter') remember(); }, focusOnMount: true, bShowClearAction: true }) })] }),
+                                SP_JSX.jsxs("div", { className: "sh-s-bar", children: [SP_JSX.jsx(SearchIcon2, {}), SP_JSX.jsx("div", { className: "sh-s-field", onPointerUp: (e) => { if (e.pointerType === 'touch' || e.pointerType === 'mouse') { try { globalThis.SteamClient?.URL?.ExecuteSteamURL?.('steam://open/keyboard'); } catch { } } }, children: SP_JSX.jsx(DFL.TextField, { value: query, placeholder: 'Games, apps, friends, the Store…', onChange: (e) => setQuery(e?.target?.value ?? ''), onFocus: toTop, onKeyDown: (e) => { if (e?.key === 'Enter') remember(); }, focusOnMount: true, bShowClearAction: true }) })] }),
                                 query && SP_JSX.jsx(DFL.Focusable, { className: "sh-s-pill", focusClassName: "sh-s-pill-focus", noFocusRing: true, onFocus: toTop, onActivate: () => setQuery(''), onClick: () => setQuery(''), onOKActionDescription: 'Clear', children: "Clear" }),
                             ] }),
                         body,

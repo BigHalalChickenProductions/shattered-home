@@ -307,4 +307,18 @@
   }, true);
   addEventListener('click', (e) => { if (swallowClick) { e.preventDefault(); e.stopPropagation(); swallowClick = false; } }, true);
   addEventListener('dragstart', (e) => { if (drag) e.preventDefault(); }, true);
+
+  // Touching (or clicking) a search box or any text box brings up Steam's on-screen keyboard, as A does.
+  const TYPING = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=range]):not([type=color]):not([type=file]), textarea, [contenteditable=true], [contenteditable=""]';
+  let keyboardAt = -Infinity;
+  const keyboardFor = (e) => {
+    const box = e.target?.closest?.(TYPING);
+    if (!box || box.disabled || box.readOnly) return;
+    const now = performance.now();
+    if (now - keyboardAt < 800) return;
+    keyboardAt = now;
+    setTimeout(() => { if (typeof window.__shKey === 'function') window.__shKey('KEYBOARD'); }, 60);
+  };
+  addEventListener('touchend', keyboardFor, { capture: true, passive: true });
+  addEventListener('click', (e) => { if (!swallowClick) keyboardFor(e); }, true);
 })();
