@@ -8093,7 +8093,7 @@ function homeCss(cardScale = CARD_SCALE_HANDHELD) {
         // it and nothing below moves (titleBlockLayout). Not clipped: the title's own bleed reaches past it.
         rule('.gh-title-slot', `height: ${t.titleLines * t.titleSize}px; display: flex; flex-direction: column; justify-content: flex-end; margin: 0; padding: 0; overflow: visible`),
         // Eyebrow, between the title and the chips: always one line (ellipsis), so it never pushes the chips.
-        rule('.gh-players', 'display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; padding: 0 9px; height: 17px; border-radius: 999px; background: rgba(12,16,22,.45); border: 1px solid rgba(255,255,255,.18); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .02em; text-transform: none; vertical-align: 1px; white-space: nowrap'),
+        rule('.gh-players', 'display: inline-flex; align-items: center; gap: 7px; margin-left: 14px; padding: 0 12px 0 10px; height: 20px; box-sizing: border-box; border-radius: 999px; background: rgba(12,16,22,.45); border: 1px solid rgba(255,255,255,.18); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .04em; word-spacing: .12em; text-transform: none; vertical-align: 0; white-space: nowrap'),
         rule('.gh-players-dot', 'width: 6px; height: 6px; border-radius: 50%; background: #5ee08a; box-shadow: 0 0 6px #5ee08a'),
         rule('.gh-eyebrow', `margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; line-height: 1.2; height: ${t.eyebrow}px;
             white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--glance-accent-text)`),
@@ -23046,7 +23046,7 @@ function SearchPage() {
 }
 // ---- Media: Shattered Home's own screenshots and recordings page (in place of Steam's Media) ----
 const MEDIA_ROUTE = '/shattered-home/media';
-const MEDIA_COLUMNS = 4;
+const MEDIA_COLUMNS = 5;
 /** After a recording asks for Steam's player: Steam's own /media page stays until Shattered Home's media page opens again. */
 let steamMediaHold = false;
 function appNameOf(appId) {
@@ -23071,7 +23071,7 @@ async function loadMediaItems(withRecordings) {
             list = await S.GetAllAppsLocalScreenshots();
         else if (typeof S?.GetAllLocalScreenshots === 'function')
             list = await S.GetAllLocalScreenshots();
-        shots = (Array.isArray(list) ? list : []).filter((x) => x?.strUrl).map((x) => ({ kind: 'shot', appId: Number(x.nAppID) || 0, created: (Number(x.nCreated) || 0) * 1000, thumb: x.strUrl, full: x.strUrl, key: `s${x.hHandle ?? x.strUrl}`, width: x.nWidth, height: x.nHeight }));
+        shots = (Array.isArray(list) ? list : []).filter((x) => x?.strUrl).map((x) => ({ kind: 'shot', appId: Number(x.nAppID) || 0, created: (Number(x.nCreated) || 0) * 1000, thumb: x.strUrl, full: x.strUrl, key: `s${x.hHandle ?? x.strUrl}`, width: x.nWidth, height: x.nHeight, steam: x }));
     }
     catch (error) {
         console.warn(`${LOG_PREFIX} Media: Steam's screenshot list failed`, error);
@@ -23111,11 +23111,80 @@ function mediaTime(ms) {
         return new Date(ms).toString();
     }
 }
-function MediaTile({ item, first, onFocused, onOpen }) {
+/**
+ * Share and delete, as on Steam's Media page. Share: Steam's own upload of the screenshot to your profile (where Steam
+ * offers it), else Steam's Media page, which has its share options. Delete (after asking): Steam's own delete, else the
+ * file and its thumbnail. A recording is shared and deleted in Steam's player.
+ */
+function openSteamMedia() {
+    steamMediaHold = true;
+    try {
+        DFL.Navigation.Navigate('/media');
+    }
+    catch (error) {
+        console.warn(`${LOG_PREFIX} Media: could not open Steam's Media page`, error);
+    }
+}
+async function shareMedia(item) {
+    const S = globalThis.SteamClient?.Screenshots;
+    const x = item.steam;
+    if (item.kind === 'shot' && x && typeof S?.UploadLocalScreenshot === 'function') {
+        try {
+            const ok = await S.UploadLocalScreenshot(String(x.strGameID ?? x.nAppID), x.hHandle, 8);
+            if (ok !== false) {
+                toaster.toast({ title: 'Screenshot shared', body: 'It is on your Steam profile now; share it from there.' });
+                return;
+            }
+        }
+        catch (error) {
+            console.warn(`${LOG_PREFIX} Media: Steam's share failed`, error, Object.keys(S ?? {}));
+        }
+    }
+    openSteamMedia();
+}
+async function deleteMedia(item) {
+    const S = globalThis.SteamClient?.Screenshots;
+    const x = item.steam;
+    if (x && typeof S?.DeleteLocalScreenshot === 'function') {
+        try {
+            const ok = await S.DeleteLocalScreenshot(String(x.strGameID ?? x.nAppID), x.hHandle);
+            if (ok !== false)
+                return true;
+        }
+        catch (error) {
+            console.warn(`${LOG_PREFIX} Media: Steam's delete failed`, error);
+        }
+    }
+    if (item.path && item.kind === 'shot') {
+        try {
+            return (await callable('media_delete')(item.path)) === true;
+        }
+        catch (error) {
+            console.warn(`${LOG_PREFIX} Media: delete failed`, error);
+        }
+    }
+    return false;
+}
+/** Asks first (Steam's own confirm dialog); `done(true)` once it is gone. */
+function confirmDelete(item, done, onAsking) {
+    if (item.kind === 'clip') {
+        openSteamMedia();
+        return;
+    }
+    onAsking?.(true);
+    try {
+        DFL.showModal(SP_JSX.jsx(DFL.ConfirmModal, { strTitle: 'Delete this screenshot?', strDescription: 'It is removed from your Deck. A copy you already shared stays on your Steam profile.', strOKButtonText: 'Delete', bDestructiveWarning: true, onOK: async () => { onAsking?.(false); done(await deleteMedia(item)); }, onCancel: () => onAsking?.(false) }));
+    }
+    catch (error) {
+        onAsking?.(false);
+        console.warn(`${LOG_PREFIX} Media: confirm failed`, error);
+    }
+}
+function MediaTile({ item, first, onFocused, onOpen, onDeleted }) {
     const ref = SP_REACT.useRef(null);
     const name = appNameOf(item.appId) ?? (item.kind === 'clip' ? 'Recording' : 'Screenshot');
     const open = () => onOpen(item);
-    return SP_JSX.jsx(DFL.Focusable, { ref, className: "sh-s-tile sh-m-tile", focusClassName: "sh-s-focus", noFocusRing: true, preferredFocus: first, onFocus: (e) => onFocused?.(item, ref.current ?? e?.currentTarget), onActivate: open, onClick: open, onOKActionDescription: item.kind === 'clip' ? 'Play' : 'View', children: SP_JSX.jsxs(SP_JSX.Fragment, { children: [
+    return SP_JSX.jsx(DFL.Focusable, { ref, className: "sh-s-tile sh-m-tile", focusClassName: "sh-s-focus", noFocusRing: true, preferredFocus: first, onFocus: (e) => onFocused?.(item, ref.current ?? e?.currentTarget), onActivate: open, onClick: open, onOKActionDescription: item.kind === 'clip' ? 'Play' : 'View', onSecondaryButton: () => void shareMedia(item), onSecondaryActionDescription: 'Share', onOptionsButton: () => confirmDelete(item, (gone) => gone && onDeleted?.(item)), onOptionsActionDescription: 'Delete', children: SP_JSX.jsxs(SP_JSX.Fragment, { children: [
                 SP_JSX.jsxs("div", { className: "sh-s-box sh-m-box", children: [
                         item.thumb ? SP_JSX.jsx("img", { className: "sh-s-art", src: item.thumb, alt: "", loading: "lazy", draggable: false }) : SP_JSX.jsx("div", { className: "sh-s-name", children: name }),
                         SP_JSX.jsx("div", { className: "sh-s-shine" }),
@@ -23125,7 +23194,8 @@ function MediaTile({ item, first, onFocused, onOpen }) {
             ] }) });
 }
 /** The full-screen viewer: one screenshot whole; Left/Right or L1/R1 (or a tap on either side) for the next, B to close. */
-function MediaViewer({ items, at, setAt, onClose }) {
+function MediaViewer({ items, at, setAt, onClose, onDeleted }) {
+    const asking = SP_REACT.useRef(false);
     const item = items[at];
     const [full, setFull] = SP_REACT.useState(null);
     const [win, setWin] = SP_REACT.useState(null);
@@ -23148,8 +23218,12 @@ function MediaViewer({ items, at, setAt, onClose }) {
         if (!win)
             return undefined;
         const onButton = (e) => {
+            if (asking.current)
+                return; // Steam's confirm dialog has the controller
             const b = Number(e?.detail?.button);
             const take = () => { e.preventDefault?.(); e.stopPropagation?.(); e.stopImmediatePropagation?.(); };
+            if (b === 3) { take(); void shareMedia(items[at]); return; }
+            if (b === 4) { take(); del(); return; }
             if (b === 11 || b === 5) { take(); step(-1); }
             else if (b === 12 || b === 6) { take(); step(1); }
             else if (b === 2) { take(); onClose(); }
@@ -23158,6 +23232,11 @@ function MediaViewer({ items, at, setAt, onClose }) {
         win.addEventListener('vgp_onbuttondown', onButton, true);
         return () => win.removeEventListener('vgp_onbuttondown', onButton, true);
     }, [win, at, items.length]);
+    function del() {
+        const it = items[at];
+        if (it)
+            confirmDelete(it, (gone) => gone && onDeleted?.(it), (on) => { asking.current = on; });
+    }
     if (!item)
         return null;
     const name = appNameOf(item.appId) ?? (item.kind === 'clip' ? 'Recording' : 'Screenshot');
@@ -23169,6 +23248,8 @@ function MediaViewer({ items, at, setAt, onClose }) {
             SP_JSX.jsxs("div", { className: "sh-m-viewer-bar", children: [
                     SP_JSX.jsxs("div", { children: [SP_JSX.jsx("div", { className: "sh-m-viewer-name", children: name }), SP_JSX.jsx("div", { className: "sh-m-viewer-when", children: mediaTime(item.created) })] }),
                     SP_JSX.jsx("div", { className: "sh-m-viewer-count", children: `${at + 1} of ${items.length}` }),
+                    SP_JSX.jsxs("div", { className: "sh-m-btn", onClick: () => void shareMedia(item), children: [SP_JSX.jsx("span", { className: "sh-m-key", children: "X" }), "Share"] }),
+                    SP_JSX.jsxs("div", { className: "sh-m-btn sh-m-btn-danger", onClick: del, children: [SP_JSX.jsx("span", { className: "sh-m-key", children: "Y" }), "Delete"] }),
                     SP_JSX.jsx("div", { className: "sh-m-viewer-close", onClick: onClose, children: "✕" }),
                 ] }),
         ] });
@@ -23176,11 +23257,21 @@ function MediaViewer({ items, at, setAt, onClose }) {
 const MEDIA_CSS = `
 .sh-m-box { aspect-ratio: 16 / 9 !important; border-radius: 14px !important; }
 .sh-m-tile.sh-s-focus .sh-m-box { transform: scale(1.06) !important; }
-.sh-m-row { display: grid; grid-template-columns: repeat(${MEDIA_COLUMNS}, minmax(0, 1fr)); gap: 22px; }
+.sh-m-row { display: grid; grid-template-columns: repeat(${MEDIA_COLUMNS}, minmax(0, 1fr)); gap: 14px; }
+.sh-search .sh-m-tile { gap: 6px; }
+.sh-search .sh-m-tile .sh-s-label { font-size: 12px; }
+.sh-m-page .sh-s-grid { gap: 14px; margin-top: 8px; }
+.sh-m-page .sh-s-section { margin-top: 12px; font-size: 14px; }
+.sh-m-page .sh-s-pills { margin-top: 10px; gap: 8px; }
+.sh-m-page .sh-s-pill { padding: 6px 13px; font-size: 13px; }
+.sh-m-page .sh-s-scroll { padding: 26px 40px 40px; }
+.sh-m-btn { display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px 7px 8px; border-radius: 999px; background: rgba(255,255,255,.12); font-size: 13px; font-weight: 700; }
+.sh-m-btn-danger { color: #ffb4b4; }
+.sh-m-key { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: rgba(255,255,255,.9); color: #0b0f17; font-size: 11px; font-weight: 800; }
 .sh-m-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 22px; background: rgba(12,16,22,.55); border: 1px solid rgba(255,255,255,.3); backdrop-filter: blur(10px); padding-left: 3px; box-sizing: border-box; }
 .sh-m-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
-.sh-m-title { font-size: 34px; font-weight: 800; letter-spacing: -.01em; margin-top: 6px; max-width: 700px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sh-m-sub { font-size: 14px; opacity: .65; margin-top: 4px; min-height: 18px; }
+.sh-m-title { font-size: 26px; font-weight: 800; letter-spacing: -.01em; margin-top: 6px; max-width: 700px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-m-sub { font-size: 13px; opacity: .65; margin-top: 2px; min-height: 16px; }
 .sh-m-viewer { position: absolute; inset: 0; z-index: 50; background: #000; display: flex; align-items: center; justify-content: center; }
 .sh-m-viewer-bg { position: absolute; inset: -60px; background-size: cover; background-position: center; filter: blur(60px) brightness(.45); }
 .sh-m-viewer-img { position: relative; width: 100%; height: 100%; object-fit: contain; }
@@ -23200,6 +23291,7 @@ function MediaPage() {
     const [limit, setLimit] = SP_REACT.useState(MEDIA_COLUMNS * 12);
     const [viewing, setViewing] = SP_REACT.useState(-1);
     SP_REACT.useEffect(() => { steamMediaHold = false; }, []);
+    const removeItem = (it) => setItems((list) => (list ?? []).filter((x) => x.key !== it.key));
     SP_REACT.useEffect(() => {
         let live = true;
         loadMediaItems(mediaRecordings !== false).then((list) => { if (live) setItems(list); }).catch(() => { if (live) setItems([]); });
@@ -23278,10 +23370,10 @@ function MediaPage() {
     };
     const bg = focused?.thumb ?? null;
     const counts = { shots: all.filter((i) => i.kind === 'shot').length, clips: all.filter((i) => i.kind === 'clip').length };
-    return SP_JSX.jsx(FitCanvas, { children: SP_JSX.jsxs("div", { className: "sh-apps sh-search", children: [SP_JSX.jsx("style", { children: APPS_CSS + SEARCH_CSS + MEDIA_CSS + '.sh-m-on { background: rgba(255,255,255,.2) !important; }' }), SP_JSX.jsx(NoSteamTopBar, {}),
+    return SP_JSX.jsx(FitCanvas, { children: SP_JSX.jsxs("div", { className: "sh-apps sh-search sh-m-page", children: [SP_JSX.jsx("style", { children: APPS_CSS + SEARCH_CSS + MEDIA_CSS + '.sh-m-on { background: rgba(255,255,255,.2) !important; }' }), SP_JSX.jsx(NoSteamTopBar, {}),
             SP_JSX.jsx("div", { className: `sh-apps-bg${bg ? ' on' : ''}`, style: bg ? { backgroundImage: `url("${bg}")` } : undefined }),
             SP_JSX.jsx("div", { className: "sh-apps-veil" }),
-            SP_JSX.jsx("div", { className: "sh-s-scroll", ref: scrollRef, style: { paddingBottom: '64px' }, children: SP_JSX.jsxs(DFL.Focusable, { "flow-children": "column", children: [
+            SP_JSX.jsx("div", { className: "sh-s-scroll", ref: scrollRef, children: SP_JSX.jsxs(DFL.Focusable, { "flow-children": "column", children: [
                         SP_JSX.jsxs("div", { className: "sh-m-head", children: [SP_JSX.jsxs("div", { children: [
                                         SP_JSX.jsx("div", { className: "sh-s-kicker", children: "Media" }),
                                         SP_JSX.jsx("div", { className: "sh-m-title", children: focused ? (appNameOf(focused.appId) ?? (focused.kind === 'clip' ? 'Recording' : 'Screenshot')) : 'Screenshots and recordings' }),
@@ -23303,13 +23395,13 @@ function MediaPage() {
                                     return rows.map((row, r) => SP_JSX.jsx(DFL.Focusable, { className: "sh-m-row", "flow-children": "row", navEntryPreferPosition: NAV_MAINTAIN_X, children: row.map((item) => {
                                             const first = !firstDone;
                                             firstDone = true;
-                                            return SP_JSX.jsx(MediaTile, { item, first, onFocused: onTile, onOpen: open }, item.key);
+                                            return SP_JSX.jsx(MediaTile, { item, first, onFocused: onTile, onOpen: open, onDeleted: removeItem }, item.key);
                                         }) }, r));
                                 })() }, `g${sec.day}`),
                         ]).flat(),
                         shown.length > limit && SP_JSX.jsx(DFL.Focusable, { className: "sh-s-pills", children: pill('more', `Show more (${shown.length - limit})`, false, () => setLimit((n) => n + MEDIA_COLUMNS * 12)) }),
                     ] }) }),
-            viewing >= 0 && SP_JSX.jsx(MediaViewer, { items: viewable, at: viewing, setAt: setViewing, onClose: () => setViewing(-1) }),
+            viewing >= 0 && SP_JSX.jsx(MediaViewer, { items: viewable, at: viewing, setAt: setViewing, onClose: () => setViewing(-1), onDeleted: (it) => { removeItem(it); setViewing((v) => (viewable.length <= 1 ? -1 : Math.min(v, viewable.length - 2))); } }),
         ] }) });
 }
 /** Steam's /media page shows Shattered Home's (setting "Media page"), except once after a recording asks for Steam's player. */

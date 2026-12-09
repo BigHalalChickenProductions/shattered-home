@@ -86,3 +86,22 @@ def full_picture(home: str, path: str) -> str | None:
     if not any(real.startswith(os.path.realpath(u) + os.sep) for u in _userdata(home)):
         return None
     return _data_url(real, MAX_FULL_BYTES)
+
+
+def delete_screenshot(home: str, path: str) -> bool:
+    """Deletes one screenshot file and its thumbnail (only a .jpg/.png in a Steam screenshots folder)."""
+    real = os.path.realpath(path)
+    inside = any(real.startswith(os.path.realpath(os.path.join(u, "760", "remote")) + os.sep) for u in _userdata(home))
+    if not inside or os.path.basename(os.path.dirname(real)) != "screenshots" or not real.lower().endswith((".jpg", ".png")):
+        return False
+    try:
+        os.remove(real)
+    except OSError:
+        return False
+    thumb = os.path.join(os.path.dirname(real), "thumbnails", os.path.basename(real))
+    try:
+        if os.path.isfile(thumb):
+            os.remove(thumb)
+    except OSError:
+        pass
+    return True

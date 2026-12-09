@@ -115,6 +115,9 @@ class Plugin(GlanceMethods):
         clips = await asyncio.to_thread(media.recordings, decky.DECKY_USER_HOME) if recordings else []
         return {"screenshots": shots, "recordings": clips}
 
+    async def media_delete(self, path: str):
+        return await asyncio.to_thread(media.delete_screenshot, decky.DECKY_USER_HOME, path)
+
     async def media_picture(self, path: str):
         return await asyncio.to_thread(media.full_picture, decky.DECKY_USER_HOME, path)
 
