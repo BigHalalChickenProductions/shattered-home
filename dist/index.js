@@ -3593,7 +3593,7 @@ function readScreensaverOptions(raw) {
 }
 
 const KEY$2 = 'settings';
-const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true, appsPage: true, weatherPage: true, volumeSlider: true, glanceLibrary: true, pillSearch: true, pillLabels: true, searchStore: true, searchFriends: true, searchKeyboard: true, searchRecents: true, appsColumns: 7, appsOffHome: true, weatherPill: true, weatherUnits: 'auto', statusBatteryPercent: true, statusControllers: true, statusDownloads: true, volumePercent: true, volumeHold: 2, volumeInGames: false, ssBlur: true, ssRound: false, weatherInApps: false, haptics: true, hapticStrength: 'medium', hapticMethod: 'auto' };
+const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true, appsPage: true, weatherPage: true, volumeSlider: true, glanceLibrary: true, pillSearch: true, pillLabels: true, searchStore: true, searchFriends: true, searchKeyboard: true, searchRecents: true, appsColumns: 7, appsOffHome: true, weatherPill: true, weatherUnits: 'auto', statusBatteryPercent: true, statusControllers: true, statusDownloads: true, volumePercent: true, volumeHold: 2, volumeInGames: false, ssBlur: true, ssRound: false, weatherInApps: false, homePlayers: true, mediaPage: true, mediaRecordings: true, haptics: true, hapticStrength: 'medium', hapticMethod: 'auto' };
 function createSettingsStore(kv) {
     let current = { ...DEFAULTS };
     let retained = {};
@@ -3628,7 +3628,7 @@ function createSettingsStore(kv) {
                 weatherPage: pick('weatherPage'),
                 volumeSlider: pick('volumeSlider'),
                 glanceLibrary: pick('glanceLibrary'),
-                ...Object.fromEntries(['pillSearch', 'pillLabels', 'searchStore', 'searchFriends', 'searchKeyboard', 'searchRecents', 'appsOffHome', 'weatherPill', 'statusBatteryPercent', 'statusControllers', 'statusDownloads', 'volumePercent', 'volumeInGames', 'ssBlur', 'ssRound', 'weatherInApps', 'haptics'].map((k) => [k, pick(k)])),
+                ...Object.fromEntries(['pillSearch', 'pillLabels', 'searchStore', 'searchFriends', 'searchKeyboard', 'searchRecents', 'appsOffHome', 'weatherPill', 'statusBatteryPercent', 'statusControllers', 'statusDownloads', 'volumePercent', 'volumeInGames', 'ssBlur', 'ssRound', 'weatherInApps', 'haptics', 'homePlayers', 'mediaPage', 'mediaRecordings'].map((k) => [k, pick(k)])),
                 appsColumns: [5, 6, 7, 8].includes(raw?.appsColumns) ? raw.appsColumns : DEFAULTS.appsColumns,
                 weatherUnits: raw?.weatherUnits === 'f' || raw?.weatherUnits === 'c' ? raw.weatherUnits : 'auto',
                 volumeHold: [1, 2, 3, 4].includes(raw?.volumeHold) ? raw.volumeHold : DEFAULTS.volumeHold,
@@ -4528,7 +4528,7 @@ function SettingsPanel() {
     const pickRow = (key, label, description, options) => SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label, description, menuLabel: label, rgOptions: options.map(([data, text]) => ({ data, label: text })), selectedOption: opts[key], onChange: (o) => void settings.setOption(key, o.data).then(() => { if (key === 'weatherUnits') { weatherFull = null; weatherFullAt = 0; void loadWeather(true); } }) }) }, key);
     return (SP_JSX.jsxs(SP_JSX.Fragment, { children: [
         SP_JSX.jsx(SettingsFolder, { id: "game", title: "Game page", master: { label: "Shattered Home game page", description: "Steam's game page with the Shattered Home look: big art, the Play pill, your stats and HowLongToBeat.", checked: enabled, onChange: (value) => settings.setEnabled(value) }, children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Launch animation", description: "On: when a game starts, its logo glides to the middle over its darkened art, with \"Launching\". Off: Steam's own launch screen.", checked: launchAnimation, onChange: (value) => settings.setLaunchAnimation(value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Game sheet", description: "On: Down from the bottom of a game's page raises a sheet with its trailers and screenshots, your stuff, community content and game info, in place of Steam's tabs. Off: Steam's tabs.", checked: gameSheet, onChange: (value) => settings.setGameSheet(value) }) }), enabled && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Clean look", description: "One row at the bottom: Play, your stats and the store, over the full art. No description or HowLongToBeat cards.", checked: cleanPage, onChange: (value) => settings.setCleanPage(value) }) })), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Game logo", description: "Shows the game's logo instead of its name, on Home and the game page. A game without a logo keeps its name.", checked: gameLogo, onChange: (value) => settings.setGameLogo(value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label: "Hero art", description: HERO_FIT_COPY[heroFit], menuLabel: "Hero art", rgOptions: HERO_FITS.map((fit) => ({ data: fit, label: fit === 'fill' ? 'Fill' : 'Fit' })), selectedOption: heroFit, onChange: (option) => settings.setHeroFit(option.data) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label: "Play button", description: playButtonStyle === 'colored' ? "Colored: filled with the game's colour, as before." : "Glass: see-through, like the game page's other buttons.", menuLabel: "Play button", rgOptions: [{ data: 'glass', label: 'Glass' }, { data: 'colored', label: 'Colored' }], selectedOption: playButtonStyle, onChange: (option) => settings.setPlayButtonStyle(option.data) }) })] }),
-        SP_JSX.jsx(SettingsFolder, { id: "home", title: "Home page", master: { label: "Spotlight Home", description: "Replaces Steam's Home screen with Shattered Home's: your games row over full-screen art, the news and friends sheet below.", checked: spotlightHome, onChange: (value) => settings.setSpotlightHome(value) }, children: spotRows.map((r) => (SP_JSX.jsx(DFL.PanelSectionRow, { children: spotlightRow[r] }, r))) }),
+        SP_JSX.jsx(SettingsFolder, { id: "home", title: "Home page", master: { label: "Spotlight Home", description: "Replaces Steam's Home screen with Shattered Home's: your games row over full-screen art, the news and friends sheet below.", checked: spotlightHome, onChange: (value) => settings.setSpotlightHome(value) }, children: [...spotRows.map((r) => (SP_JSX.jsx(DFL.PanelSectionRow, { children: spotlightRow[r] }, r))), tog('homePlayers', "Players now", "A small pill by the selected game: how many people are playing it right now (Steam games).")] }),
         SP_JSX.jsx(GlanceLibrarySettings, {}),
         SP_JSX.jsx(SettingsFolder, { id: "pill", title: "Home's top pill", master: { label: "Search, Apps and weather pill", description: "A pill at the top-left of Home. Press Up from the games to reach it.", checked: homeTopBar !== false, onChange: (value) => settings.setHomeTopBar(value) }, children: [
             tog('pillSearch', "Search", "The Search button in the pill."),
@@ -4560,6 +4560,10 @@ function SettingsPanel() {
             tog('volumePercent', "Percentage", "The volume as a number at the slider's end."),
             pickRow('volumeHold', "Stays for", "How long the slider stays after the volume changes.", [[1, '1 second'], [2, '2 seconds'], [3, '3 seconds'], [4, '4 seconds']]),
             tog('volumeInGames', "In games too", "Also in place of Steam's pop-up while a game is running.", false),
+        ] }),
+        SP_JSX.jsx(SettingsFolder, { id: "media", title: "Media page", master: { label: "Shattered Home media", description: "Steam's Media (screenshots and recordings) as a Shattered Home page: big pictures by day and a full-screen viewer. Off: Steam's own.", checked: opts.mediaPage !== false, onChange: flag('mediaPage') }, children: [
+            tog('mediaRecordings', "Recordings", "Your saved game recordings beside the screenshots (they play in Steam's own player)."),
+            SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => { try { DFL.Navigation.Navigate(MEDIA_ROUTE); DFL.Navigation.CloseSideMenus?.(); } catch { } }, children: "Open the media page" }) }, "open"),
         ] }),
         SP_JSX.jsx(SettingsFolder, { id: "haptics", title: "Haptics", master: { label: "Haptics", description: "A light tick in the trackpads as you move through Home, the Library, Apps and menus; a firmer one on A. Not in games.", checked: opts.haptics !== false, onChange: flag('haptics') }, children: [
             pickRow('hapticStrength', "Strength", "How strong the ticks are.", [['light', 'Light'], ['medium', 'Medium'], ['strong', 'Strong']]),
@@ -8089,6 +8093,8 @@ function homeCss(cardScale = CARD_SCALE_HANDHELD) {
         // it and nothing below moves (titleBlockLayout). Not clipped: the title's own bleed reaches past it.
         rule('.gh-title-slot', `height: ${t.titleLines * t.titleSize}px; display: flex; flex-direction: column; justify-content: flex-end; margin: 0; padding: 0; overflow: visible`),
         // Eyebrow, between the title and the chips: always one line (ellipsis), so it never pushes the chips.
+        rule('.gh-players', 'display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; padding: 0 9px; height: 17px; border-radius: 999px; background: rgba(12,16,22,.45); border: 1px solid rgba(255,255,255,.18); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .02em; text-transform: none; vertical-align: 1px; white-space: nowrap'),
+        rule('.gh-players-dot', 'width: 6px; height: 6px; border-radius: 50%; background: #5ee08a; box-shadow: 0 0 6px #5ee08a'),
         rule('.gh-eyebrow', `margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; line-height: 1.2; height: ${t.eyebrow}px;
             white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--glance-accent-text)`),
         // At most two lines with an ellipsis (TITLE_BLOCK). The clip gets a bleed on every side for descenders and the
@@ -19357,8 +19363,54 @@ function ChipView({ chip }) {
  * game's logo takes the title's place, bottom-aligned in the same slot (GameTitle; `appId` 0, the library tile, keeps its text).
  */
 const px$1 = (n) => `${n}px`;
-function TitleBlock({ eyebrow, title, chips, appId = 0, logo = false, version = 0, resolve = true }) {
-    return (SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx("div", { className: "gh-title-slot", children: SP_JSX.jsx(GameTitle, { appId: appId, name: title, logo: logo, className: "gh-title", logoClassName: "gh-logo", unit: px$1, version: version, resolve: resolve }) }), SP_JSX.jsx("div", { className: "gh-eyebrow", children: eyebrow }), SP_JSX.jsx("div", { className: "gh-chips", children: chips.map((chip) => (SP_JSX.jsx(ChipView, { chip: chip }, chip.key))) })] }));
+/**
+ * How many people are playing a Steam game right now (Steam's public GetNumberOfCurrentPlayers, no key needed), for
+ * Home's selected game. Asked a moment after the selection settles, kept for 5 minutes per game.
+ */
+const playerCounts = new Map();
+async function currentPlayers(appId) {
+    const hit = playerCounts.get(appId);
+    if (hit && Date.now() - hit.at < 5 * 60000)
+        return hit.count;
+    const response = await fetchNoCors(`https://api.steampowered.com/ISteamUserStats/GetNumberOfCurrentPlayers/v1/?appid=${appId}`, { method: 'GET' });
+    const data = await response.json();
+    const count = data?.response?.result === 1 && Number.isFinite(data.response.player_count) ? data.response.player_count : null;
+    playerCounts.set(appId, { count, at: Date.now() });
+    return count;
+}
+function formatPlayers(n) {
+    try {
+        return new Intl.NumberFormat(undefined, n >= 100000 ? { notation: 'compact', maximumFractionDigits: 1 } : {}).format(n);
+    }
+    catch {
+        return String(n);
+    }
+}
+function PlayersPill({ appId }) {
+    const { homePlayers } = useSettings();
+    const [shown, setShown] = SP_REACT.useState(null);
+    const steamGame = Number.isInteger(appId) && appId > 0 && appId < 0x80000000;
+    SP_REACT.useEffect(() => {
+        setShown(null);
+        if (!steamGame || homePlayers === false)
+            return undefined;
+        let live = true;
+        const cached = playerCounts.get(appId);
+        if (cached && Date.now() - cached.at < 5 * 60000) {
+            setShown(cached.count);
+            return undefined;
+        }
+        const timer = setTimeout(() => {
+            currentPlayers(appId).then((n) => { if (live) setShown(n); }).catch(() => { if (live) setShown(null); });
+        }, 450);
+        return () => { live = false; clearTimeout(timer); };
+    }, [appId, steamGame, homePlayers]);
+    if (!steamGame || homePlayers === false || !shown)
+        return null;
+    return SP_JSX.jsxs("span", { className: "gh-players", children: [SP_JSX.jsx("span", { className: "gh-players-dot" }), `${formatPlayers(shown)} playing`] });
+}
+function TitleBlock({ eyebrow, title, chips, appId = 0, logo = false, version = 0, resolve = true, players = false }) {
+    return (SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx("div", { className: "gh-title-slot", children: SP_JSX.jsx(GameTitle, { appId: appId, name: title, logo: logo, className: "gh-title", logoClassName: "gh-logo", unit: px$1, version: version, resolve: resolve }) }), SP_JSX.jsxs("div", { className: "gh-eyebrow", children: [eyebrow, players && appId > 0 && SP_JSX.jsx(PlayersPill, { appId })] }), SP_JSX.jsx("div", { className: "gh-chips", children: chips.map((chip) => (SP_JSX.jsx(ChipView, { chip: chip }, chip.key))) })] }));
 }
 
 /**
@@ -21156,7 +21208,7 @@ function SpotlightHome() {
                                     focusGames();
                                 else
                                     focusElement(actionButtons()[0], 'the Play pill');
-                            } }), SP_JSX.jsx("div", { className: "gh-open-shell", "data-i": "0" }), SP_JSX.jsx("div", { className: "gh-open-shell", "data-i": "1" }), !onLibrary && uniInstalled === true && SP_JSX.jsx("div", { className: "gh-open-circle", children: SP_JSX.jsx(FaTrash, {}) }), SP_JSX.jsx("div", { className: "gh-safe", children: SP_JSX.jsxs("div", { className: `gh-page${sheetUp ? ' gh-page-up' : ''}`, children: [contentUp && game && hasFeed ? (SP_JSX.jsx("div", { className: "gh-sheet-toggle", role: "button", "aria-label": sheetUp ? 'Back to the games' : 'Show the feed', onClick: () => (sheetUp ? focusGames() : raiseSheet()), children: SP_JSX.jsx("svg", { viewBox: "0 0 28 12", "aria-hidden": "true", children: SP_JSX.jsx("path", { d: "M2 2 L14 10 L26 2" }) }) })) : null, !contentUp ? null : game ? (SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsxs("section", { className: "gh-title-block", ref: actionsRef, onFocus: onActionsFocus, onBlur: onActionsBlur, children: [onLibrary ? (SP_JSX.jsx(TitleBlock, { eyebrow: eyebrowText(null, true), title: tr('viewLibrary'), chips: data.libraryChips })) : (SP_JSX.jsx(TitleBlock, { eyebrow: collectionEyebrow(data.rowCollection, eyebrowText(data.lastPlayedLabel, false, data.focusedIsNew, data.rowCollection !== null)), title: game.name, chips: data.chips, appId: game.appId, logo: gameLogo, version: data.detailsVersion, resolve: true })), homeRowStyle === 'ps5' && homeDescription !== 'off' && !onLibrary && data.shownDescription ? SP_JSX.jsx("p", { className: `gh-ps5-desc${homeDescription === 'glass' ? ' gh-ps5-desc-glass' : ''}`, children: SP_JSX.jsx("span", { className: "gh-ps5-desc-text", children: data.shownDescription }) }, game.appId) : null, SP_JSX.jsx(ActionRow, { game: onLibrary ? null : game, running: data.focusedRunning, download: data.download, status: data.pillStatus, preferred: !restoring && focusedOnce, buttons: actionRowButtons, cloud: onLibrary ? null : cloud, onBack: focusGames, unifideck: !onLibrary && typeof uniInstalled === 'boolean' ? { installed: uniInstalled } : null })] }), !onLibrary && data.source && (SP_JSX.jsx(HomePills, { appId: game.appId, source: data.source, family: family, count: copies.count, versions: versions, onFocus: onActionsFocus, onBack: focusGames, buttons: actionRowButtons })), SP_JSX.jsx(RecentsRow, { games: data.games, selected: focusIndex, geometry: rowGeometry, nav: recentsNav, rowStyle: homeRowStyle, grayUninstalled: homeGrayUninstalled, viewport: rowViewport, expand: !cycle.narrow, snap: cycle.holding }), hasFeed && SP_JSX.jsx(FeedSheet, { data: data, tabs: feedShown, raised: sheetUp, viewport: canvas.logicalWidth - feedViewportInset(side, tv), space: feedSpace(logicalHeight, legend, raiseDelta), onZone: onZoneChange, onBackToGames: focusGames, scale: canvasScale, restore: restore, onRestored: () => setRestoring(false) })] })) : showEmptyMessage(data.games.length, data.recentsSettled) ? (
+                            } }), SP_JSX.jsx("div", { className: "gh-open-shell", "data-i": "0" }), SP_JSX.jsx("div", { className: "gh-open-shell", "data-i": "1" }), !onLibrary && uniInstalled === true && SP_JSX.jsx("div", { className: "gh-open-circle", children: SP_JSX.jsx(FaTrash, {}) }), SP_JSX.jsx("div", { className: "gh-safe", children: SP_JSX.jsxs("div", { className: `gh-page${sheetUp ? ' gh-page-up' : ''}`, children: [contentUp && game && hasFeed ? (SP_JSX.jsx("div", { className: "gh-sheet-toggle", role: "button", "aria-label": sheetUp ? 'Back to the games' : 'Show the feed', onClick: () => (sheetUp ? focusGames() : raiseSheet()), children: SP_JSX.jsx("svg", { viewBox: "0 0 28 12", "aria-hidden": "true", children: SP_JSX.jsx("path", { d: "M2 2 L14 10 L26 2" }) }) })) : null, !contentUp ? null : game ? (SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsxs("section", { className: "gh-title-block", ref: actionsRef, onFocus: onActionsFocus, onBlur: onActionsBlur, children: [onLibrary ? (SP_JSX.jsx(TitleBlock, { eyebrow: eyebrowText(null, true), title: tr('viewLibrary'), chips: data.libraryChips })) : (SP_JSX.jsx(TitleBlock, { eyebrow: collectionEyebrow(data.rowCollection, eyebrowText(data.lastPlayedLabel, false, data.focusedIsNew, data.rowCollection !== null)), title: game.name, chips: data.chips, appId: game.appId, logo: gameLogo, version: data.detailsVersion, resolve: true, players: true })), homeRowStyle === 'ps5' && homeDescription !== 'off' && !onLibrary && data.shownDescription ? SP_JSX.jsx("p", { className: `gh-ps5-desc${homeDescription === 'glass' ? ' gh-ps5-desc-glass' : ''}`, children: SP_JSX.jsx("span", { className: "gh-ps5-desc-text", children: data.shownDescription }) }, game.appId) : null, SP_JSX.jsx(ActionRow, { game: onLibrary ? null : game, running: data.focusedRunning, download: data.download, status: data.pillStatus, preferred: !restoring && focusedOnce, buttons: actionRowButtons, cloud: onLibrary ? null : cloud, onBack: focusGames, unifideck: !onLibrary && typeof uniInstalled === 'boolean' ? { installed: uniInstalled } : null })] }), !onLibrary && data.source && (SP_JSX.jsx(HomePills, { appId: game.appId, source: data.source, family: family, count: copies.count, versions: versions, onFocus: onActionsFocus, onBack: focusGames, buttons: actionRowButtons })), SP_JSX.jsx(RecentsRow, { games: data.games, selected: focusIndex, geometry: rowGeometry, nav: recentsNav, rowStyle: homeRowStyle, grayUninstalled: homeGrayUninstalled, viewport: rowViewport, expand: !cycle.narrow, snap: cycle.holding }), hasFeed && SP_JSX.jsx(FeedSheet, { data: data, tabs: feedShown, raised: sheetUp, viewport: canvas.logicalWidth - feedViewportInset(side, tv), space: feedSpace(logicalHeight, legend, raiseDelta), onZone: onZoneChange, onBackToGames: focusGames, scale: canvasScale, restore: restore, onRestored: () => setRestoring(false) })] })) : showEmptyMessage(data.games.length, data.recentsSettled) ? (
                                 // No recents once the boot-time retries are over: the Library action, so Home is never
                                 // a dead end. During the retries only the plain hero shows.
                                 SP_JSX.jsx("div", { className: "gh-empty", children: SP_JSX.jsx(LibraryActionRow, { preferred: true }) })) : null] }) })] }), game && !cycle.holding && SP_JSX.jsxs("div", { className: "gh-normal-cards", children: [SP_JSX.jsx(InfoCardPanel, { prefix: "gh-normal", stats: homeCleanStats(data.chips, data.playedMinutes, data.hltb, data.locale, sizeColumn).filter((s) => s.key !== 'hltb'), description: data.description }), SP_JSX.jsx(HltbCard, { prefix: "gh-normal", result: data.hltb, playedMinutes: data.playedMinutes, locale: data.locale, restyle: true })] }), game && !cycle.holding && SP_JSX.jsx(CleanInfoPanel, { className: "gh-clean-info", prefix: "gh-clean", stats: homeCleanStats(data.chips, data.playedMinutes, data.hltb, data.locale, sizeColumn) }), SP_JSX.jsx("div", { className: "gh-open-ring", "data-i": "0" }), SP_JSX.jsx("div", { className: "gh-open-ring", "data-i": "1" }), game && !cycle.holding && SP_JSX.jsx(OpenExtras, { description: data.description, hltb: data.hltb, playedMinutes: data.playedMinutes, locale: data.locale, source: data.source, family: family, familyMultiple: copies.count > 1, sourceMultiple: versions.length > 1, playedMissing: !data.chips.some((c) => c.key === 'played'), size: sizeColumn })] }));
@@ -22992,6 +23044,297 @@ function SearchPage() {
                     ] }) }),
         ] }) });
 }
+// ---- Media: Shattered Home's own screenshots and recordings page (in place of Steam's Media) ----
+const MEDIA_ROUTE = '/shattered-home/media';
+const MEDIA_COLUMNS = 4;
+/** After a recording asks for Steam's player: Steam's own /media page stays until Shattered Home's media page opens again. */
+let steamMediaHold = false;
+function appNameOf(appId) {
+    try {
+        return globalThis.appStore?.GetAppOverviewByAppID?.(appId)?.display_name || null;
+    }
+    catch {
+        return null;
+    }
+}
+/** Your screenshots: Steam's own list when it has one (its pictures load straight in Steam), else the files. */
+async function loadMediaItems(withRecordings) {
+    let shots = [];
+    const S = globalThis.SteamClient?.Screenshots;
+    try {
+        let list = null;
+        if (typeof S?.GetAllAppsLocalScreenshotsCount === 'function' && typeof S?.GetAllAppsLocalScreenshotsRange === 'function') {
+            const n = await S.GetAllAppsLocalScreenshotsCount();
+            list = await S.GetAllAppsLocalScreenshotsRange(0, Math.min(Number(n) || 0, 600));
+        }
+        else if (typeof S?.GetAllAppsLocalScreenshots === 'function')
+            list = await S.GetAllAppsLocalScreenshots();
+        else if (typeof S?.GetAllLocalScreenshots === 'function')
+            list = await S.GetAllLocalScreenshots();
+        shots = (Array.isArray(list) ? list : []).filter((x) => x?.strUrl).map((x) => ({ kind: 'shot', appId: Number(x.nAppID) || 0, created: (Number(x.nCreated) || 0) * 1000, thumb: x.strUrl, full: x.strUrl, key: `s${x.hHandle ?? x.strUrl}`, width: x.nWidth, height: x.nHeight }));
+    }
+    catch (error) {
+        console.warn(`${LOG_PREFIX} Media: Steam's screenshot list failed`, error);
+    }
+    let files = { screenshots: [], recordings: [] };
+    try {
+        files = (await callable('media_items')(withRecordings)) ?? files;
+    }
+    catch (error) {
+        console.warn(`${LOG_PREFIX} Media: the files could not be read`, error);
+    }
+    if (shots.length === 0)
+        shots = (files.screenshots ?? []).map((x) => ({ kind: 'shot', appId: x.appId, created: x.created * 1000, thumb: x.thumb, path: x.path, key: `f${x.path}` }));
+    const clips = (files.recordings ?? []).map((x) => ({ kind: 'clip', appId: x.appId, created: x.created * 1000, thumb: x.thumb, path: x.path, key: `c${x.path}` }));
+    return [...shots, ...clips].sort((a, b) => b.created - a.created);
+}
+function mediaDay(ms) {
+    const d = new Date(ms), now = new Date();
+    const start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const days = Math.round((start(now) - start(d)) / 86400000);
+    if (days === 0)
+        return 'Today';
+    if (days === 1)
+        return 'Yesterday';
+    try {
+        return d.toLocaleDateString(undefined, days < 7 ? { weekday: 'long' } : { month: 'long', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) });
+    }
+    catch {
+        return d.toDateString();
+    }
+}
+function mediaTime(ms) {
+    try {
+        return new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    }
+    catch {
+        return new Date(ms).toString();
+    }
+}
+function MediaTile({ item, first, onFocused, onOpen }) {
+    const ref = SP_REACT.useRef(null);
+    const name = appNameOf(item.appId) ?? (item.kind === 'clip' ? 'Recording' : 'Screenshot');
+    const open = () => onOpen(item);
+    return SP_JSX.jsx(DFL.Focusable, { ref, className: "sh-s-tile sh-m-tile", focusClassName: "sh-s-focus", noFocusRing: true, preferredFocus: first, onFocus: (e) => onFocused?.(item, ref.current ?? e?.currentTarget), onActivate: open, onClick: open, onOKActionDescription: item.kind === 'clip' ? 'Play' : 'View', children: SP_JSX.jsxs(SP_JSX.Fragment, { children: [
+                SP_JSX.jsxs("div", { className: "sh-s-box sh-m-box", children: [
+                        item.thumb ? SP_JSX.jsx("img", { className: "sh-s-art", src: item.thumb, alt: "", loading: "lazy", draggable: false }) : SP_JSX.jsx("div", { className: "sh-s-name", children: name }),
+                        SP_JSX.jsx("div", { className: "sh-s-shine" }),
+                        item.kind === 'clip' && SP_JSX.jsx("div", { className: "sh-m-play", children: SP_JSX.jsx("svg", { viewBox: "0 0 24 24", width: "1em", height: "1em", children: SP_JSX.jsx("path", { d: "M8 5.5v13l11-6.5z", fill: "currentColor" }) }) }),
+                    ] }),
+                SP_JSX.jsx("div", { className: "sh-s-label", children: name }),
+            ] }) });
+}
+/** The full-screen viewer: one screenshot whole; Left/Right or L1/R1 (or a tap on either side) for the next, B to close. */
+function MediaViewer({ items, at, setAt, onClose }) {
+    const item = items[at];
+    const [full, setFull] = SP_REACT.useState(null);
+    const [win, setWin] = SP_REACT.useState(null);
+    const marker = SP_REACT.useCallback((el) => { if (el) setWin(el.ownerDocument?.defaultView ?? null); }, []);
+    SP_REACT.useEffect(() => {
+        let live = true;
+        setFull(item?.full ?? null);
+        if (item && !item.full && item.path && item.kind === 'shot')
+            callable('media_picture')(item.path).then((url) => { if (live && url) setFull(url); }).catch(() => { });
+        return () => { live = false; };
+    }, [item?.key]);
+    const step = (d) => {
+        const next = at + d;
+        if (next >= 0 && next < items.length) {
+            setAt(next);
+            playNavSound('BasicNav');
+        }
+    };
+    SP_REACT.useEffect(() => {
+        if (!win)
+            return undefined;
+        const onButton = (e) => {
+            const b = Number(e?.detail?.button);
+            const take = () => { e.preventDefault?.(); e.stopPropagation?.(); e.stopImmediatePropagation?.(); };
+            if (b === 11 || b === 5) { take(); step(-1); }
+            else if (b === 12 || b === 6) { take(); step(1); }
+            else if (b === 2) { take(); onClose(); }
+            else if (b === 9 || b === 10 || b === 1) take();
+        };
+        win.addEventListener('vgp_onbuttondown', onButton, true);
+        return () => win.removeEventListener('vgp_onbuttondown', onButton, true);
+    }, [win, at, items.length]);
+    if (!item)
+        return null;
+    const name = appNameOf(item.appId) ?? (item.kind === 'clip' ? 'Recording' : 'Screenshot');
+    return SP_JSX.jsxs("div", { className: "sh-m-viewer", ref: marker, children: [
+            SP_JSX.jsx("div", { className: "sh-m-viewer-bg", style: item.thumb ? { backgroundImage: `url("${item.thumb}")` } : undefined }),
+            SP_JSX.jsx("img", { className: "sh-m-viewer-img", src: full ?? item.thumb ?? '', alt: "", draggable: false }),
+            SP_JSX.jsx("div", { className: "sh-m-tap sh-m-tap-l", onClick: () => step(-1) }),
+            SP_JSX.jsx("div", { className: "sh-m-tap sh-m-tap-r", onClick: () => step(1) }),
+            SP_JSX.jsxs("div", { className: "sh-m-viewer-bar", children: [
+                    SP_JSX.jsxs("div", { children: [SP_JSX.jsx("div", { className: "sh-m-viewer-name", children: name }), SP_JSX.jsx("div", { className: "sh-m-viewer-when", children: mediaTime(item.created) })] }),
+                    SP_JSX.jsx("div", { className: "sh-m-viewer-count", children: `${at + 1} of ${items.length}` }),
+                    SP_JSX.jsx("div", { className: "sh-m-viewer-close", onClick: onClose, children: "✕" }),
+                ] }),
+        ] });
+}
+const MEDIA_CSS = `
+.sh-m-box { aspect-ratio: 16 / 9 !important; border-radius: 14px !important; }
+.sh-m-tile.sh-s-focus .sh-m-box { transform: scale(1.06) !important; }
+.sh-m-row { display: grid; grid-template-columns: repeat(${MEDIA_COLUMNS}, minmax(0, 1fr)); gap: 22px; }
+.sh-m-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 22px; background: rgba(12,16,22,.55); border: 1px solid rgba(255,255,255,.3); backdrop-filter: blur(10px); padding-left: 3px; box-sizing: border-box; }
+.sh-m-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
+.sh-m-title { font-size: 34px; font-weight: 800; letter-spacing: -.01em; margin-top: 6px; max-width: 700px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-m-sub { font-size: 14px; opacity: .65; margin-top: 4px; min-height: 18px; }
+.sh-m-viewer { position: absolute; inset: 0; z-index: 50; background: #000; display: flex; align-items: center; justify-content: center; }
+.sh-m-viewer-bg { position: absolute; inset: -60px; background-size: cover; background-position: center; filter: blur(60px) brightness(.45); }
+.sh-m-viewer-img { position: relative; width: 100%; height: 100%; object-fit: contain; }
+.sh-m-tap { position: absolute; top: 0; bottom: 70px; width: 30%; }
+.sh-m-tap-l { left: 0; } .sh-m-tap-r { right: 0; }
+.sh-m-viewer-bar { position: absolute; left: 24px; right: 24px; bottom: 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 12px 10px 20px; border-radius: 999px; background: rgba(12,16,22,.5); border: 1px solid rgba(255,255,255,.18); backdrop-filter: blur(14px); }
+.sh-m-viewer-name { font-size: 16px; font-weight: 700; }
+.sh-m-viewer-when { font-size: 12px; opacity: .65; }
+.sh-m-viewer-count { font-size: 13px; font-weight: 700; opacity: .8; margin-left: auto; }
+.sh-m-viewer-close { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,.12); font-size: 15px; }
+`;
+function MediaPage() {
+    const { mediaRecordings } = useSettings();
+    const [items, setItems] = SP_REACT.useState(null);
+    const [filter, setFilter] = SP_REACT.useState('all');
+    const [game, setGame] = SP_REACT.useState(0);
+    const [limit, setLimit] = SP_REACT.useState(MEDIA_COLUMNS * 12);
+    const [viewing, setViewing] = SP_REACT.useState(-1);
+    SP_REACT.useEffect(() => { steamMediaHold = false; }, []);
+    SP_REACT.useEffect(() => {
+        let live = true;
+        loadMediaItems(mediaRecordings !== false).then((list) => { if (live) setItems(list); }).catch(() => { if (live) setItems([]); });
+        return () => { live = false; };
+    }, [mediaRecordings]);
+    const all = items ?? [];
+    const shown = all.filter((i) => (filter === 'all' || (filter === 'shots' ? i.kind === 'shot' : i.kind === 'clip')) && (!game || i.appId === game));
+    const viewable = shown.filter((i) => i.kind === 'shot');
+    const games = SP_REACT.useMemo(() => {
+        const seen = new Map();
+        for (const i of all)
+            if (!seen.has(i.appId))
+                seen.set(i.appId, appNameOf(i.appId) ?? `App ${i.appId}`);
+        return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+    }, [items]);
+    const [focused, setFocused] = SP_REACT.useState(null);
+    const scrollRef = SP_REACT.useRef(null);
+    const lastFocus = SP_REACT.useRef(null);
+    const toTop = () => scrollRef.current?.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+    const onTile = (item, el) => {
+        setFocused(item);
+        const box = scrollRef.current;
+        if (!box || !el)
+            return;
+        lastFocus.current = el;
+        const settle = () => {
+            if (lastFocus.current !== el)
+                return;
+            const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+            const target = Math.max(0, Math.min(box.scrollTop + ((r.top + r.height / 2) - (b.top + b.height * 0.55)) / ((b.height / box.clientHeight) || 1), box.scrollHeight - box.clientHeight));
+            if (Math.abs(box.scrollTop - target) > 2)
+                box.scrollTo({ top: target, left: 0, behavior: 'smooth' });
+        };
+        settle();
+        setTimeout(settle, 160);
+    };
+    const open = (item) => {
+        if (item.kind === 'clip') {
+            // Recordings play in Steam's own player, on Steam's Media page.
+            steamMediaHold = true;
+            try {
+                DFL.Navigation.Navigate('/media');
+            }
+            catch (error) {
+                console.warn(`${LOG_PREFIX} Media: could not open Steam's player`, error);
+            }
+            return;
+        }
+        setViewing(viewable.indexOf(item));
+    };
+    const chooseGame = (e) => {
+        try {
+            DFL.showContextMenu(SP_JSX.jsxs(DFL.Menu, { label: "Game", children: [SP_JSX.jsx(DFL.MenuItem, { onSelected: () => setGame(0), children: "All games" }, "all"), ...games.map(([id, name]) => SP_JSX.jsx(DFL.MenuItem, { onSelected: () => setGame(id), children: name }, id))] }), e?.currentTarget ?? undefined);
+        }
+        catch (error) {
+            console.warn(`${LOG_PREFIX} Media: game menu failed`, error);
+        }
+    };
+    // Sections by day, rows of MEDIA_COLUMNS.
+    const sections = [];
+    for (const item of shown.slice(0, limit)) {
+        const day = mediaDay(item.created);
+        const last = sections[sections.length - 1];
+        if (last?.day === day)
+            last.items.push(item);
+        else
+            sections.push({ day, items: [item] });
+    }
+    let firstDone = false;
+    const pill = (key, label, on, act) => SP_JSX.jsx(DFL.Focusable, { className: `sh-s-pill${on ? ' sh-m-on' : ''}`, focusClassName: "sh-s-pill-focus", noFocusRing: true, onFocus: toTop, onActivate: act, onClick: act, children: label }, key);
+    const blockUp = (evt) => {
+        if (Number(evt?.detail?.button) === 9) {
+            evt.preventDefault?.();
+            evt.stopPropagation?.();
+        }
+    };
+    const bg = focused?.thumb ?? null;
+    const counts = { shots: all.filter((i) => i.kind === 'shot').length, clips: all.filter((i) => i.kind === 'clip').length };
+    return SP_JSX.jsx(FitCanvas, { children: SP_JSX.jsxs("div", { className: "sh-apps sh-search", children: [SP_JSX.jsx("style", { children: APPS_CSS + SEARCH_CSS + MEDIA_CSS + '.sh-m-on { background: rgba(255,255,255,.2) !important; }' }), SP_JSX.jsx(NoSteamTopBar, {}),
+            SP_JSX.jsx("div", { className: `sh-apps-bg${bg ? ' on' : ''}`, style: bg ? { backgroundImage: `url("${bg}")` } : undefined }),
+            SP_JSX.jsx("div", { className: "sh-apps-veil" }),
+            SP_JSX.jsx("div", { className: "sh-s-scroll", ref: scrollRef, style: { paddingBottom: '64px' }, children: SP_JSX.jsxs(DFL.Focusable, { "flow-children": "column", children: [
+                        SP_JSX.jsxs("div", { className: "sh-m-head", children: [SP_JSX.jsxs("div", { children: [
+                                        SP_JSX.jsx("div", { className: "sh-s-kicker", children: "Media" }),
+                                        SP_JSX.jsx("div", { className: "sh-m-title", children: focused ? (appNameOf(focused.appId) ?? (focused.kind === 'clip' ? 'Recording' : 'Screenshot')) : 'Screenshots and recordings' }),
+                                        SP_JSX.jsx("div", { className: "sh-m-sub", children: focused ? `${focused.kind === 'clip' ? 'Recording' : 'Screenshot'} · ${mediaTime(focused.created)}` : (items ? `${counts.shots} screenshots${mediaRecordings !== false ? ` · ${counts.clips} recordings` : ''}` : 'Loading…') }),
+                                    ] })] }),
+                        SP_JSX.jsxs(DFL.Focusable, { className: "sh-s-pills", "flow-children": "row", onButtonDown: blockUp, children: [
+                                pill('all', 'All', filter === 'all', () => setFilter('all')),
+                                pill('shots', 'Screenshots', filter === 'shots', () => setFilter('shots')),
+                                mediaRecordings !== false && pill('clips', 'Recordings', filter === 'clips', () => setFilter('clips')),
+                                pill('game', `${game ? (appNameOf(game) ?? `App ${game}`) : 'All games'} ▾`, !!game, chooseGame),
+                            ] }),
+                        items && shown.length === 0 && SP_JSX.jsx("div", { className: "sh-s-empty", children: filter === 'clips' ? 'No saved recordings yet. Save one from a game with Steam + the Game Recording button.' : 'No screenshots yet. Take one in a game with STEAM + R1.' }),
+                        ...sections.map((sec) => [
+                            SP_JSX.jsxs("div", { className: "sh-s-section", children: [sec.day, SP_JSX.jsx("span", { children: sec.items.length })] }, `h${sec.day}`),
+                            SP_JSX.jsx(DFL.Focusable, { className: "sh-s-grid", "flow-children": "column", children: (() => {
+                                    const rows = [];
+                                    for (let i = 0; i < sec.items.length; i += MEDIA_COLUMNS)
+                                        rows.push(sec.items.slice(i, i + MEDIA_COLUMNS));
+                                    return rows.map((row, r) => SP_JSX.jsx(DFL.Focusable, { className: "sh-m-row", "flow-children": "row", navEntryPreferPosition: NAV_MAINTAIN_X, children: row.map((item) => {
+                                            const first = !firstDone;
+                                            firstDone = true;
+                                            return SP_JSX.jsx(MediaTile, { item, first, onFocused: onTile, onOpen: open }, item.key);
+                                        }) }, r));
+                                })() }, `g${sec.day}`),
+                        ]).flat(),
+                        shown.length > limit && SP_JSX.jsx(DFL.Focusable, { className: "sh-s-pills", children: pill('more', `Show more (${shown.length - limit})`, false, () => setLimit((n) => n + MEDIA_COLUMNS * 12)) }),
+                    ] }) }),
+            viewing >= 0 && SP_JSX.jsx(MediaViewer, { items: viewable, at: viewing, setAt: setViewing, onClose: () => setViewing(-1) }),
+        ] }) });
+}
+/** Steam's /media page shows Shattered Home's (setting "Media page"), except once after a recording asks for Steam's player. */
+function patchMediaRoute() {
+    try {
+        const patch = routerHook.addPatch('/media', (routeProps) => {
+            try {
+                if (settings.get().mediaPage === false || !routeProps || typeof routeProps !== 'object')
+                    return routeProps;
+                if (steamMediaHold)
+                    return routeProps;
+                routeProps.children = SP_JSX.jsx(MediaPage, {});
+            }
+            catch (error) {
+                console.warn(`${LOG_PREFIX} Media route patch failed`, error);
+            }
+            return routeProps;
+        });
+        return () => { try { routerHook.removePatch('/media', patch); } catch { } };
+    }
+    catch (error) {
+        console.warn(`${LOG_PREFIX} Media route patch unavailable`, error);
+        return () => { };
+    }
+}
 /**
  * The Apps entry in Steam's main menu (between Library and Store). Steam builds that menu from a fixed list inside its
  * menu component (ui.js: the role="menu" Focusable whose children are the items, keyed home, library, store…), with no
@@ -23022,14 +23365,22 @@ function withAppsItem(out) {
     if (!items)
         return out;
     const wanted = shatteredMenuEntries().filter((e) => !items.some((it) => it?.key === e.key));
-    if (!wanted.length)
+    const mediaAt = settings.get?.()?.mediaPage !== false ? items.findIndex((e) => e?.key === 'media' && e?.props?.route !== MEDIA_ROUTE) : -1;
+    if (!wanted.length && mediaAt < 0)
         return out;
+    if (!wanted.length) {
+        const next = [...items];
+        next[mediaAt] = SP_REACT.cloneElement(items[mediaAt], { route: MEDIA_ROUTE, routeState: undefined, active: 'if-within-route' });
+        return SP_REACT.cloneElement(out, { children: Array.isArray(children[0]) ? [next, ...children.slice(1)] : next });
+    }
     const at = items.findIndex((e) => e?.key === 'library');
     const model = items[at >= 0 ? at : 0];
     if (!model?.props)
         return out;
     const added = wanted.map((e) => SP_REACT.cloneElement(model, { key: e.key, route: e.route, routeState: undefined, active: 'if-within-route', label: e.label, icon: e.icon }));
     const next = [...items];
+    if (mediaAt >= 0)
+        next[mediaAt] = SP_REACT.cloneElement(items[mediaAt], { route: MEDIA_ROUTE, routeState: undefined, active: 'if-within-route' });
     next.splice(at >= 0 ? at + 1 : 1, 0, ...added);
     const newChildren = Array.isArray(children[0]) ? [next, ...children.slice(1)] : next;
     return SP_REACT.cloneElement(out, { children: newChildren });
@@ -36497,6 +36848,8 @@ var index = definePlugin(() => {
     routerHook.addRoute(APPS_ROUTE, AppsPage);
     routerHook.addRoute(WEATHER_ROUTE, WeatherPage);
     routerHook.addRoute(SEARCH_ROUTE, SearchPage);
+    routerHook.addRoute(MEDIA_ROUTE, MediaPage);
+    const stopMediaPatch = patchMediaRoute();
     routerHook.addGlobalComponent('ShatteredHomeMenuProbe', MainMenuProbe);
     routerHook.addGlobalComponent('ShatteredHomeBars', SteamWideBars);
     const stopMainMenu = startMainMenuPatch();
@@ -36534,7 +36887,7 @@ var index = definePlugin(() => {
                 ['Settings style remove', () => routerHook.removeGlobalComponent(SETTINGS_STYLE_COMPONENT)],
                 ['web app update stop', () => stopWebAppUpdate()],
                 ['web app keyboard off', () => api$1.removeEventListener?.('webapp_keyboard', openKeyboard)],
-                ['Apps remove', () => { stopMainMenu(); routerHook.removeRoute(APPS_ROUTE); routerHook.removeRoute(WEATHER_ROUTE); routerHook.removeRoute(SEARCH_ROUTE); routerHook.removeGlobalComponent('ShatteredHomeMenuProbe'); routerHook.removeGlobalComponent('ShatteredHomeBars'); }],
+                ['Apps remove', () => { stopMainMenu(); routerHook.removeRoute(APPS_ROUTE); routerHook.removeRoute(WEATHER_ROUTE); routerHook.removeRoute(SEARCH_ROUTE); routerHook.removeRoute(MEDIA_ROUTE); stopMediaPatch(); routerHook.removeGlobalComponent('ShatteredHomeMenuProbe'); routerHook.removeGlobalComponent('ShatteredHomeBars'); }],
                 ['auto preload stop', stopAutoPreload],
                 ['update checks stop', stopUpdateChecks],
                 ['downloads stop', stopDownloads],

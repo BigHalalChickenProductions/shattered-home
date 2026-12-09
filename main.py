@@ -10,7 +10,7 @@ from shatteredhome.home_errors import FILE_NAME, append_log, start_entry
 from shatteredhome.kv import KvStore
 from shatteredhome.lutris import LutrisLibrary, lutris_db_paths
 from shatteredhome.migrate import OLD_PLUGIN_DIRS, carry_over, old_data_path
-from shatteredhome import weather, webapps
+from shatteredhome import media, weather, webapps
 from shatteredhome.touch import TouchKeeper
 from shatteredhome.glance_backend import GlanceMethods
 from shatteredhome.store_lookup import RegistryCache, key_for_appid, store_for_appid
@@ -108,6 +108,15 @@ class Plugin(GlanceMethods):
 
     async def webapp_ids(self):
         return await asyncio.to_thread(webapps.web_app_ids, decky.DECKY_USER_HOME)
+
+    async def media_items(self, recordings: bool = True):
+        # The Media page: screenshots from the files (used when Steam's own list is not there) and saved recordings.
+        shots = await asyncio.to_thread(media.screenshots, decky.DECKY_USER_HOME)
+        clips = await asyncio.to_thread(media.recordings, decky.DECKY_USER_HOME) if recordings else []
+        return {"screenshots": shots, "recordings": clips}
+
+    async def media_picture(self, path: str):
+        return await asyncio.to_thread(media.full_picture, decky.DECKY_USER_HOME, path)
 
     async def webapp_icon(self, url: str):
         return await asyncio.to_thread(webapps.site_icon, webapps.normalize_url(url))
