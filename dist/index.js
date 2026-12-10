@@ -23305,11 +23305,26 @@ function confirmDelete(item, done, onAsking) {
         console.warn(`${LOG_PREFIX} Media: confirm failed`, error);
     }
 }
+/** ☰ on a screenshot: a small menu with Share and Delete (Delete is only ever chosen here, never on a face button). */
+function mediaMenu(item, onDeleted, onAsking) {
+    onAsking?.(true);
+    const done = () => onAsking?.(false);
+    try {
+        DFL.showContextMenu(SP_JSX.jsxs(DFL.Menu, { label: appNameOf(item.appId) ?? (item.kind === 'clip' ? 'Recording' : 'Screenshot'), onCancel: done, children: [
+                SP_JSX.jsx(DFL.MenuItem, { onSelected: () => { done(); void shareMedia(item); }, children: "Share…" }, "share"),
+                SP_JSX.jsx(DFL.MenuItem, { tone: "destructive", onSelected: () => { done(); confirmDelete(item, (gone) => gone && onDeleted?.(item), onAsking); }, children: "Delete…" }, "delete"),
+            ] }));
+    }
+    catch (error) {
+        done();
+        console.warn(`${LOG_PREFIX} Media: menu failed`, error);
+    }
+}
 function MediaTile({ item, first, onFocused, onOpen, onDeleted }) {
     const ref = SP_REACT.useRef(null);
     const name = appNameOf(item.appId) ?? (item.kind === 'clip' ? 'Recording' : 'Screenshot');
     const open = () => onOpen(item);
-    return SP_JSX.jsx(DFL.Focusable, { ref, className: "sh-s-tile sh-m-tile", focusClassName: "sh-s-focus", noFocusRing: true, preferredFocus: first, onFocus: (e) => onFocused?.(item, ref.current ?? e?.currentTarget), onActivate: open, onClick: open, onOKActionDescription: item.kind === 'clip' ? 'Play' : 'View', onSecondaryButton: () => void shareMedia(item), onSecondaryActionDescription: 'Share', onOptionsButton: () => confirmDelete(item, (gone) => gone && onDeleted?.(item)), onOptionsActionDescription: 'Delete', children: SP_JSX.jsxs(SP_JSX.Fragment, { children: [
+    return SP_JSX.jsx(DFL.Focusable, { ref, className: "sh-s-tile sh-m-tile", focusClassName: "sh-s-focus", noFocusRing: true, preferredFocus: first, onFocus: (e) => onFocused?.(item, ref.current ?? e?.currentTarget), onActivate: open, onClick: open, onOKActionDescription: item.kind === 'clip' ? 'Play' : 'View', onSecondaryButton: () => void shareMedia(item), onSecondaryActionDescription: 'Share', onOptionsButton: () => void shareMedia(item), onOptionsActionDescription: 'Share', onMenuButton: () => mediaMenu(item, onDeleted), onMenuActionDescription: 'Share or delete', children: SP_JSX.jsxs(SP_JSX.Fragment, { children: [
                 SP_JSX.jsxs("div", { className: "sh-s-box sh-m-box", children: [
                         item.thumb ? SP_JSX.jsx("img", { className: "sh-s-art", src: item.thumb, alt: "", loading: "lazy", draggable: false }) : SP_JSX.jsx("div", { className: "sh-s-name", children: name }),
                         SP_JSX.jsx("div", { className: "sh-s-shine" }),
@@ -23349,8 +23364,13 @@ function MediaViewer({ items, at, setAt, onClose, onDeleted }) {
         if (!win)
             return undefined;
         const onButton = (e) => {
-            if (asking.current)
-                return; // Steam's confirm dialog has the controller
+            if (asking.current) {
+                const doc = win.document;
+                const open = doc.querySelector('[role="menu"], [class*="contextMenu"], [class*="ModalPosition"], [class*="DialogContent"]');
+                if (open)
+                    return; // Steam's menu or confirm dialog has the controller
+                asking.current = false;
+            }
             const b = Number(e?.detail?.button);
             const take = () => { e.preventDefault?.(); e.stopPropagation?.(); e.stopImmediatePropagation?.(); };
             if (b === 11 || b === 5) { take(); step(-1); }
@@ -23370,7 +23390,7 @@ function MediaViewer({ items, at, setAt, onClose, onDeleted }) {
         return null;
     const name = appNameOf(item.appId) ?? (item.kind === 'clip' ? 'Recording' : 'Screenshot');
     return SP_JSX.jsxs("div", { className: "sh-m-viewer", ref: marker, children: [
-            SP_JSX.jsx(DFL.Focusable, { ref: focusRef, className: "sh-m-viewer-focus", noFocusRing: true, onSecondaryButton: () => void shareMedia(item), onSecondaryActionDescription: 'Share', onOptionsButton: del, onOptionsActionDescription: 'Delete', onCancelButton: onClose, onCancelActionDescription: 'Close', onActivate: () => { }, children: SP_JSX.jsx("span", {}) }),
+            SP_JSX.jsx(DFL.Focusable, { ref: focusRef, className: "sh-m-viewer-focus", noFocusRing: true, onSecondaryButton: () => void shareMedia(item), onSecondaryActionDescription: 'Share', onOptionsButton: () => void shareMedia(item), onOptionsActionDescription: 'Share', onMenuButton: () => mediaMenu(item, onDeleted, (on) => { asking.current = on; }), onMenuActionDescription: 'Share or delete', onCancelButton: onClose, onCancelActionDescription: 'Close', onActivate: () => { }, children: SP_JSX.jsx("span", {}) }),
             SP_JSX.jsx("div", { className: "sh-m-viewer-bg", style: item.thumb ? { backgroundImage: `url("${item.thumb}")` } : undefined }),
             SP_JSX.jsx("img", { className: "sh-m-viewer-img", src: full ?? item.thumb ?? '', alt: "", draggable: false }),
             SP_JSX.jsx("div", { className: "sh-m-tap sh-m-tap-l", onClick: () => step(-1) }),
@@ -23379,7 +23399,7 @@ function MediaViewer({ items, at, setAt, onClose, onDeleted }) {
                     SP_JSX.jsxs("div", { children: [SP_JSX.jsx("div", { className: "sh-m-viewer-name", children: name }), SP_JSX.jsx("div", { className: "sh-m-viewer-when", children: mediaTime(item.created) })] }),
                     SP_JSX.jsx("div", { className: "sh-m-viewer-count", children: `${at + 1} of ${items.length}` }),
                     SP_JSX.jsxs("div", { className: "sh-m-btn", onClick: () => void shareMedia(item), children: [SP_JSX.jsx("span", { className: "sh-m-key", children: "X" }), "Share"] }),
-                    SP_JSX.jsxs("div", { className: "sh-m-btn sh-m-btn-danger", onClick: del, children: [SP_JSX.jsx("span", { className: "sh-m-key", children: "Y" }), "Delete"] }),
+                    SP_JSX.jsxs("div", { className: "sh-m-btn sh-m-btn-danger", onClick: del, children: [SP_JSX.jsx("span", { className: "sh-m-key", children: "\u2630" }), "Delete"] }),
                     SP_JSX.jsx("div", { className: "sh-m-viewer-close", onClick: onClose, children: "✕" }),
                 ] }),
         ] });
