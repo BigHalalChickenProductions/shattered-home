@@ -3593,7 +3593,7 @@ function readScreensaverOptions(raw) {
 }
 
 const KEY$2 = 'settings';
-const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true, appsPage: true, weatherPage: true, volumeSlider: true, glanceLibrary: true, pillSearch: true, pillLabels: true, searchStore: true, searchFriends: true, searchKeyboard: true, searchRecents: true, appsColumns: 7, appsOffHome: true, weatherPill: true, weatherUnits: 'auto', statusBatteryPercent: true, statusControllers: true, statusDownloads: true, volumePercent: true, volumeHold: 2, volumeInGames: false, ssBlur: true, ssRound: false, weatherInApps: false, homePlayers: true, mediaPage: true, mediaRecordings: true, haptics: true, hapticStrength: 'medium', hapticMethod: 'auto' };
+const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true, appsPage: true, weatherPage: true, volumeSlider: true, glanceLibrary: true, pillSearch: true, pillLabels: true, searchStore: true, searchFriends: true, searchKeyboard: true, searchRecents: true, appsColumns: 7, appsOffHome: true, weatherPill: true, weatherUnits: 'auto', statusBatteryPercent: true, statusControllers: true, statusDownloads: true, volumePercent: true, volumeHold: 2, volumeInGames: false, ssBlur: true, ssRound: false, weatherInApps: false, homePlayers: true, mediaPage: true, mediaRecordings: true, haptics: true, hapticStrength: 'medium', hapticMethod: 'auto', hideFooter: false };
 function createSettingsStore(kv) {
     let current = { ...DEFAULTS };
     let retained = {};
@@ -3628,7 +3628,7 @@ function createSettingsStore(kv) {
                 weatherPage: pick('weatherPage'),
                 volumeSlider: pick('volumeSlider'),
                 glanceLibrary: pick('glanceLibrary'),
-                ...Object.fromEntries(['pillSearch', 'pillLabels', 'searchStore', 'searchFriends', 'searchKeyboard', 'searchRecents', 'appsOffHome', 'weatherPill', 'statusBatteryPercent', 'statusControllers', 'statusDownloads', 'volumePercent', 'volumeInGames', 'ssBlur', 'ssRound', 'weatherInApps', 'haptics', 'homePlayers', 'mediaPage', 'mediaRecordings'].map((k) => [k, pick(k)])),
+                ...Object.fromEntries(['pillSearch', 'pillLabels', 'searchStore', 'searchFriends', 'searchKeyboard', 'searchRecents', 'appsOffHome', 'weatherPill', 'statusBatteryPercent', 'statusControllers', 'statusDownloads', 'volumePercent', 'volumeInGames', 'ssBlur', 'ssRound', 'weatherInApps', 'haptics', 'homePlayers', 'mediaPage', 'mediaRecordings', 'hideFooter'].map((k) => [k, pick(k)])),
                 appsColumns: [5, 6, 7, 8].includes(raw?.appsColumns) ? raw.appsColumns : DEFAULTS.appsColumns,
                 weatherUnits: raw?.weatherUnits === 'f' || raw?.weatherUnits === 'c' ? raw.weatherUnits : 'auto',
                 volumeHold: [1, 2, 3, 4].includes(raw?.volumeHold) ? raw.volumeHold : DEFAULTS.volumeHold,
@@ -4569,6 +4569,7 @@ function SettingsPanel() {
             pickRow('hapticStrength', "Strength", "How strong the ticks are.", [['light', 'Light'], ['medium', 'Medium'], ['strong', 'Strong']]),
             SP_JSX.jsx(HapticTest, {}, "test"),
         ] }),
+        SP_JSX.jsx(SettingsFolder, { id: "footer", title: "Footer", master: { label: "Steam's footer", description: "The bar of button hints along the bottom (A Select, B Back\u2026). Off hides it on every page; the buttons still work.", checked: opts.hideFooter !== true, onChange: (value) => settings.setFlag('hideFooter', !value) } }),
         SP_JSX.jsx(SettingsFolder, { id: "steamsettings", title: "Steam Settings style", master: { label: "Steam Settings style", description: "Gives Steam's own Settings pages the Shattered Home look: glass cards and white highlight pills. Off: Steam's usual look.", checked: steamSettingsStyle !== false, onChange: (value) => settings.setSteamSettingsStyle(value) }, children: [
             tog('ssBlur', "Blur behind cards", "The frosted-glass blur. Off: plain see-through cards, lighter on the Deck."),
             tog('ssRound', "Rounder corners", "Softer, rounder cards and pills.", false),
@@ -8390,7 +8391,7 @@ function homeCss(cardScale = CARD_SCALE_HANDHELD) {
         // The block spans the screen (to the right inset) so the description can sit at its right; its own parts keep the old 620px.
         rule('.gh-root.gh-ps5 .gh-title-block', 'width: auto; right: var(--gh-side)'),
         rule('.gh-root.gh-ps5 .gh-title-block > :not(.gh-ps5-desc):not(.gh-ps5-side)', 'max-width: 620px'),
-        rule('.gh-root.gh-ps5 .gh-ps5-side', 'position: absolute; left: 660px; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; pointer-events: none'),
+        rule('.gh-root.gh-ps5 .gh-ps5-side', 'position: absolute; left: 660px; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; pointer-events: none'),
         rule('.gh-root.gh-ps5 .gh-ps5-side > .gh-ps5-desc', 'position: static; align-self: stretch'),
         rule('.gh-root.gh-ps5[data-gh-opening][data-gh-phase="to"] .gh-ps5-side .gh-players', 'opacity: 0; transition: opacity 180ms ease'),
         // Shattered Home: the selected game's description at the bottom-right, level with the chips and Play (plain, or in glass).
@@ -22023,9 +22024,28 @@ function HapticsOnNavigation() {
     return SP_JSX.jsx("span", { ref: marker, style: { display: 'none' } });
 }
 /** The global pieces: the status bar on every page (setting "Status bar") and the volume slider. */
+/** Whether a full-screen picture is open (Media's viewer): the status bar steps aside for it. */
+const fullScreenView = (() => {
+    let open = false;
+    const listeners = new Set();
+    return {
+        get: () => open,
+        set(value) {
+            open = value;
+            for (const l of listeners)
+                l();
+        },
+        subscribe(l) {
+            listeners.add(l);
+            return () => listeners.delete(l);
+        },
+    };
+})();
 function SteamWideBars() {
-    const { homeStatusBar, volumeSlider } = useSettings();
-    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [homeStatusBar && SP_JSX.jsx(GameStatusBar, { global: true }), volumeSlider !== false && SP_JSX.jsx(VolumeFlash, {}), SP_JSX.jsx(HapticsOnNavigation, {})] });
+    const { homeStatusBar, volumeSlider, hideFooter } = useSettings();
+    const viewing = SP_REACT.useSyncExternalStore(fullScreenView.subscribe, fullScreenView.get);
+    const footer = hideFooter === true ? steamFooter() : null;
+    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [footer && SP_JSX.jsx("style", { children: `${footer} { display: none !important; }` }), homeStatusBar && !viewing && SP_JSX.jsx(GameStatusBar, { global: true }), volumeSlider !== false && SP_JSX.jsx(VolumeFlash, {}), SP_JSX.jsx(HapticsOnNavigation, {})] });
 }
 // ---- Shattered Home: Apps (a page in Steam's main menu showing one Steam collection as a square grid) ----
 const APPS_ROUTE = '/shattered-home/apps';
@@ -23160,11 +23180,23 @@ async function shareMedia(item) {
     const doc = mainMenuDoc ?? globalThis.document;
     openSteamMedia();
     const name = (item.full ?? item.thumb ?? item.path ?? '').split(/[\/?#]/).filter(Boolean).find((p) => /\.(jpe?g|png)$/i.test(p)) ?? null;
+    const handle = item.steam?.hHandle;
+    const fiberHas = (el) => {
+        const key = Object.keys(el).find((k) => k.startsWith('__reactFiber'));
+        let f = key ? el[key] : null;
+        for (let i = 0; f && i < 14; i += 1, f = f.return) {
+            const p = f.memoizedProps;
+            if (p && typeof p === 'object')
+                for (const v of Object.values(p))
+                    if (v && typeof v === 'object' && ((handle !== undefined && v.hHandle === handle) || (item.full && v.strUrl === item.full)))
+                        return true;
+        }
+        return false;
+    };
     const tile = await waitForMedia(() => {
         const imgs = [...doc.querySelectorAll('img')];
-        const img = imgs.find((i) => (item.full && i.src === item.full) || (item.thumb && i.src === item.thumb) || (name && i.src.includes(name)));
-        return img ?? null;
-    }, 4000);
+        return imgs.find((i) => (item.full && i.src === item.full) || (item.thumb && i.src === item.thumb) || (name && i.src.includes(name))) ?? imgs.find(fiberHas) ?? null;
+    }, 5000);
     if (!tile) {
         console.warn(`${LOG_PREFIX} Media share: the screenshot was not found on Steam's page`);
         return;
@@ -23246,6 +23278,12 @@ function MediaTile({ item, first, onFocused, onOpen, onDeleted }) {
 /** The full-screen viewer: one screenshot whole; Left/Right or L1/R1 (or a tap on either side) for the next, B to close. */
 function MediaViewer({ items, at, setAt, onClose, onDeleted }) {
     const asking = SP_REACT.useRef(false);
+    const focusRef = SP_REACT.useRef(null);
+    SP_REACT.useEffect(() => {
+        fullScreenView.set(true);
+        setTimeout(() => focusElement(focusRef.current, 'the media viewer'), 0);
+        return () => fullScreenView.set(false);
+    }, []);
     const item = items[at];
     const [full, setFull] = SP_REACT.useState(null);
     const [win, setWin] = SP_REACT.useState(null);
@@ -23272,8 +23310,6 @@ function MediaViewer({ items, at, setAt, onClose, onDeleted }) {
                 return; // Steam's confirm dialog has the controller
             const b = Number(e?.detail?.button);
             const take = () => { e.preventDefault?.(); e.stopPropagation?.(); e.stopImmediatePropagation?.(); };
-            if (b === 3) { take(); void shareMedia(items[at]); return; }
-            if (b === 4) { take(); del(); return; }
             if (b === 11 || b === 5) { take(); step(-1); }
             else if (b === 12 || b === 6) { take(); step(1); }
             else if (b === 2) { take(); onClose(); }
@@ -23291,6 +23327,7 @@ function MediaViewer({ items, at, setAt, onClose, onDeleted }) {
         return null;
     const name = appNameOf(item.appId) ?? (item.kind === 'clip' ? 'Recording' : 'Screenshot');
     return SP_JSX.jsxs("div", { className: "sh-m-viewer", ref: marker, children: [
+            SP_JSX.jsx(DFL.Focusable, { ref: focusRef, className: "sh-m-viewer-focus", noFocusRing: true, onSecondaryButton: () => void shareMedia(item), onSecondaryActionDescription: 'Share', onOptionsButton: del, onOptionsActionDescription: 'Delete', onCancelButton: onClose, onCancelActionDescription: 'Close', onActivate: () => { }, children: SP_JSX.jsx("span", {}) }),
             SP_JSX.jsx("div", { className: "sh-m-viewer-bg", style: item.thumb ? { backgroundImage: `url("${item.thumb}")` } : undefined }),
             SP_JSX.jsx("img", { className: "sh-m-viewer-img", src: full ?? item.thumb ?? '', alt: "", draggable: false }),
             SP_JSX.jsx("div", { className: "sh-m-tap sh-m-tap-l", onClick: () => step(-1) }),
@@ -23323,6 +23360,7 @@ const MEDIA_CSS = `
 .sh-m-title { font-size: 26px; font-weight: 800; letter-spacing: -.01em; margin-top: 6px; max-width: 700px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sh-m-sub { font-size: 13px; opacity: .65; margin-top: 2px; min-height: 16px; }
 .sh-m-viewer { position: absolute; inset: 0; z-index: 50; background: #000; display: flex; align-items: center; justify-content: center; }
+.sh-m-viewer-focus { position: absolute; width: 1px; height: 1px; opacity: 0; outline: none; }
 .sh-m-viewer-bg { position: absolute; inset: -60px; background-size: cover; background-position: center; filter: blur(60px) brightness(.45); }
 .sh-m-viewer-img { position: relative; width: 100%; height: 100%; object-fit: contain; }
 .sh-m-tap { position: absolute; top: 0; bottom: 70px; width: 30%; }
@@ -23451,7 +23489,7 @@ function MediaPage() {
                         ]).flat(),
                         shown.length > limit && SP_JSX.jsx(DFL.Focusable, { className: "sh-s-pills", children: pill('more', `Show more (${shown.length - limit})`, false, () => setLimit((n) => n + MEDIA_COLUMNS * 12)) }),
                     ] }) }),
-            viewing >= 0 && SP_JSX.jsx(MediaViewer, { items: viewable, at: viewing, setAt: setViewing, onClose: () => setViewing(-1), onDeleted: (it) => { removeItem(it); setViewing((v) => (viewable.length <= 1 ? -1 : Math.min(v, viewable.length - 2))); } }),
+            viewing >= 0 && SP_JSX.jsx(MediaViewer, { items: viewable, at: viewing, setAt: setViewing, onClose: () => { setViewing(-1); setTimeout(() => focusElement(lastFocus.current, 'the media tile'), 0); }, onDeleted: (it) => { removeItem(it); setViewing((v) => (viewable.length <= 1 ? -1 : Math.min(v, viewable.length - 2))); } }),
         ] }) });
 }
 /** Steam's /media page shows Shattered Home's (setting "Media page"), except once after a recording asks for Steam's player. */
