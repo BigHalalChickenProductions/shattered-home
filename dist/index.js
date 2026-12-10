@@ -20789,6 +20789,8 @@ function SpotlightHome() {
     // mounts, which raised the news sheet on its own. For a moment after mounting, a tab taking focus sends it back to the
     // games instead, unless Home was left with the sheet up.
     const mountedAt = SP_REACT.useRef(Date.now());
+    // Back on Home: Media is Shattered Home's page again next time (after a share on Steam's own page).
+    SP_REACT.useEffect(() => { steamMediaHoldStore.set(false); }, []);
     const onZoneChange = (next) => {
         const wasUp = restore && (restore.zone === 'tabs' || restore.zone === 'feed');
         if ((next === 'tabs' || next === 'feed') && !wasUp && Date.now() - mountedAt.current < 1500) {
@@ -23096,8 +23098,6 @@ const steamMediaHoldStore = (() => {
 /** On /media: Steam's own page while the hold is on, else Shattered Home's. */
 function MediaSwitch({ steam }) {
     const hold = SP_REACT.useSyncExternalStore(steamMediaHoldStore.subscribe, steamMediaHoldStore.get);
-    // Leaving /media ends the hold, so the next visit is Shattered Home's page again.
-    SP_REACT.useEffect(() => () => steamMediaHoldStore.set(false), []);
     return hold ? steam : SP_JSX.jsx(MediaPage, { onSteamRoute: true });
 }
 function currentPath() {
@@ -23215,9 +23215,9 @@ const waitForMedia = async (find, ms) => {
     return null;
 };
 /**
- * Share: Steam's own share menu (send to your phone or another device, a QR link, a chat, Steam). It lives on Steam's
- * Media page, so this opens that page, finds this screenshot there, and opens its options and Share for you. If a step
- * cannot be found (Steam changed), you are left on Steam's Media page with the screenshot to share from.
+ * Share: Steam's own Media page (vanilla), with this screenshot selected, so Steam's own Share (☰ → Share: send to your
+ * phone or another device, a QR link, a chat) is one press away. Steam offers plugins no way to open that menu by
+ * itself, and pressing its buttons for it broke its share screens, so this only selects the picture.
  */
 async function shareMedia(item) {
     const doc = mainMenuDoc ?? globalThis.document;
@@ -23240,32 +23240,15 @@ async function shareMedia(item) {
         const imgs = [...doc.querySelectorAll('img')];
         return imgs.find((i) => (item.full && i.src === item.full) || (item.thumb && i.src === item.thumb) || (name && i.src.includes(name))) ?? imgs.find(fiberHas) ?? null;
     }, 5000);
-    if (!tile) {
-        console.warn(`${LOG_PREFIX} Media share: the screenshot was not found on Steam's page`);
+    if (!tile)
         return;
-    }
     tile.scrollIntoView?.({ block: 'center' });
-    // Steam's Media opens a picture's options (with Share) on the ☰ button (onMenuButton); never X, which deletes there.
-    const target = reactPropsWith(tile, ['onMenuButton', 'onOptionsButton', 'onContextMenu']);
-    try {
-        target?.el?.focus?.();
-        const fake = { currentTarget: target?.el ?? tile, target: target?.el ?? tile, preventDefault() { }, stopPropagation() { }, clientX: 0, clientY: 0 };
-        target?.props[target.key]?.(fake);
-    }
-    catch (error) {
-        console.warn(`${LOG_PREFIX} Media share: Steam's options did not open`, error);
-        return;
-    }
-    const shareItem = await waitForMedia(() => [...doc.querySelectorAll('[role="menuitem"], [class*="MenuItem"], [class*="contextMenuItem"]')].find((e) => /^\s*share/i.test(e.textContent ?? '') && !/delete/i.test(e.textContent ?? '')) ?? null, 2500);
-    if (shareItem) {
-        const hit = reactPropsWith(shareItem, ['onSelected', 'onClick', 'onActivate']);
-        try {
-            hit?.props[hit.key]?.({ currentTarget: hit.el, target: hit.el, preventDefault() { }, stopPropagation() { } });
+    // Select it the way Steam's own focus does: its nearest focusable element.
+    for (let n = tile; n; n = n.parentElement)
+        if (n.tabIndex >= 0 || n.getAttribute?.('tabindex') !== null) {
+            focusElement(n, 'the screenshot on Steam\'s Media page');
+            break;
         }
-        catch {
-            shareItem.click?.();
-        }
-    }
 }
 async function deleteMedia(item) {
     const S = globalThis.SteamClient?.Screenshots;
@@ -23311,7 +23294,7 @@ function mediaMenu(item, onDeleted, onAsking) {
     const done = () => onAsking?.(false);
     try {
         DFL.showContextMenu(SP_JSX.jsxs(DFL.Menu, { label: appNameOf(item.appId) ?? (item.kind === 'clip' ? 'Recording' : 'Screenshot'), onCancel: done, children: [
-                SP_JSX.jsx(DFL.MenuItem, { onSelected: () => { done(); void shareMedia(item); }, children: "Share…" }, "share"),
+                SP_JSX.jsx(DFL.MenuItem, { onSelected: () => { done(); void shareMedia(item); }, children: "Share in Steam…" }, "share"),
                 SP_JSX.jsx(DFL.MenuItem, { tone: "destructive", onSelected: () => { done(); confirmDelete(item, (gone) => gone && onDeleted?.(item), onAsking); }, children: "Delete…" }, "delete"),
             ] }));
     }
@@ -23398,7 +23381,7 @@ function MediaViewer({ items, at, setAt, onClose, onDeleted }) {
             SP_JSX.jsxs("div", { className: "sh-m-viewer-bar", children: [
                     SP_JSX.jsxs("div", { children: [SP_JSX.jsx("div", { className: "sh-m-viewer-name", children: name }), SP_JSX.jsx("div", { className: "sh-m-viewer-when", children: mediaTime(item.created) })] }),
                     SP_JSX.jsx("div", { className: "sh-m-viewer-count", children: `${at + 1} of ${items.length}` }),
-                    SP_JSX.jsxs("div", { className: "sh-m-btn", onClick: () => void shareMedia(item), children: [SP_JSX.jsx("span", { className: "sh-m-key", children: "X" }), "Share"] }),
+                    SP_JSX.jsxs("div", { className: "sh-m-btn", onClick: () => void shareMedia(item), children: [SP_JSX.jsx("span", { className: "sh-m-key", children: "X" }), "Share in Steam"] }),
                     SP_JSX.jsxs("div", { className: "sh-m-btn sh-m-btn-danger", onClick: del, children: [SP_JSX.jsx("span", { className: "sh-m-key", children: "\u2630" }), "Delete"] }),
                     SP_JSX.jsx("div", { className: "sh-m-viewer-close", onClick: onClose, children: "✕" }),
                 ] }),
