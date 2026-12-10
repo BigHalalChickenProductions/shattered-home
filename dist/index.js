@@ -23196,9 +23196,7 @@ function reactPropsWith(el, keys) {
             if (pk && typeof n[pk]?.[key] === 'function')
                 return { el: n, props: n[pk], key };
             const fk = Object.keys(n).find((x) => x.startsWith('__reactFiber'));
-            for (let f = fk ? n[fk] : null, i = 0; f && i < 6; f = f.return, i += 1) {
-                if (f.stateNode && f.stateNode !== n && f.stateNode instanceof (n.ownerDocument?.defaultView?.Element ?? Element))
-                    break;
+            for (let f = fk ? n[fk] : null, i = 0; f && i < 12; f = f.return, i += 1) {
                 if (typeof f.memoizedProps?.[key] === 'function')
                     return { el: n, props: f.memoizedProps, key };
             }
@@ -23247,7 +23245,8 @@ async function shareMedia(item) {
         return;
     }
     tile.scrollIntoView?.({ block: 'center' });
-    const target = reactPropsWith(tile, ['onOptionsButton', 'onMenuButton', 'onSecondaryButton', 'onContextMenu']);
+    // Steam's Media opens a picture's options (with Share) on the ☰ button (onMenuButton); never X, which deletes there.
+    const target = reactPropsWith(tile, ['onMenuButton', 'onOptionsButton', 'onContextMenu']);
     try {
         target?.el?.focus?.();
         const fake = { currentTarget: target?.el ?? tile, target: target?.el ?? tile, preventDefault() { }, stopPropagation() { }, clientX: 0, clientY: 0 };
@@ -23257,7 +23256,7 @@ async function shareMedia(item) {
         console.warn(`${LOG_PREFIX} Media share: Steam's options did not open`, error);
         return;
     }
-    const shareItem = await waitForMedia(() => [...doc.querySelectorAll('[role="menuitem"], [class*="MenuItem"], [class*="contextMenuItem"]')].find((e) => /^\s*share/i.test(e.textContent ?? '')) ?? null, 2500);
+    const shareItem = await waitForMedia(() => [...doc.querySelectorAll('[role="menuitem"], [class*="MenuItem"], [class*="contextMenuItem"]')].find((e) => /^\s*share/i.test(e.textContent ?? '') && !/delete/i.test(e.textContent ?? '')) ?? null, 2500);
     if (shareItem) {
         const hit = reactPropsWith(shareItem, ['onSelected', 'onClick', 'onActivate']);
         try {
