@@ -23539,12 +23539,14 @@ function MediaPage({ onSteamRoute = false }) {
  * (a marker beside Steam's page; Steam's own focus class gpfocus).
  */
 const MEDIA_STYLE_CSS = `
-.sh-mstyle-root { position: relative; isolation: isolate; }
+.sh-mstyle-root { position: relative; isolation: isolate; width: 100%; height: 100%; min-height: 100%; display: flex; flex-direction: column; }
+.sh-mstyle-root > :not(style):not(.sh-mstyle-bg):not(.sh-mstyle-veil) { flex: 1 1 auto; min-height: 0; width: 100%; height: 100%; }
 .sh-mstyle-bg { position: fixed; inset: -80px; z-index: -1; pointer-events: none; background: #06080c center / cover no-repeat; filter: blur(70px) saturate(1.5) brightness(.55); transform: scale(1.1); transition: background-image 400ms ease; }
 .sh-mstyle-veil { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(120% 80% at 15% 0%, transparent 0%, rgba(6,8,12,.5) 55%, rgba(6,8,12,.9) 100%); }
 .sh-mstyle-root, .sh-mstyle-root > div:not(.sh-mstyle-bg):not(.sh-mstyle-veil), .sh-mstyle-root > div:not(.sh-mstyle-bg):not(.sh-mstyle-veil) > div { background-color: transparent !important; background-image: none !important; }
 .sh-mstyle-root .gpfocus, .sh-mstyle-root :focus { outline: none !important; }
 .sh-mstyle-root img { border-radius: 14px; }
+.sh-mstyle-root img[style*="object-fit"], .sh-mstyle-root [class*="ullscreen"] img, .sh-mstyle-root [class*="Viewer"] img, .sh-mstyle-root [class*="Lightbox"] img { border-radius: 0; transform: none !important; box-shadow: none !important; }
 .sh-mstyle-root .gpfocus img, .sh-mstyle-root img.gpfocus { box-shadow: 0 0 0 3px #fff, 0 18px 40px -14px rgba(0,0,0,.9); transform: scale(1.04); transition: transform 200ms cubic-bezier(.2,.8,.2,1), box-shadow 200ms ease; }
 .sh-mstyle-root img { transition: transform 200ms cubic-bezier(.2,.8,.2,1), box-shadow 200ms ease; }
 `;
