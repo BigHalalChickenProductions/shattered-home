@@ -3593,7 +3593,7 @@ function readScreensaverOptions(raw) {
 }
 
 const KEY$2 = 'settings';
-const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true, appsPage: true, weatherPage: true, volumeSlider: true, glanceLibrary: true, pillSearch: true, pillLabels: true, searchStore: true, searchFriends: true, searchKeyboard: true, searchRecents: true, appsColumns: 7, appsOffHome: true, weatherPill: true, weatherUnits: 'auto', statusBatteryPercent: true, statusControllers: true, statusDownloads: true, volumePercent: true, volumeHold: 2, volumeInGames: false, ssBlur: true, ssRound: false, weatherInApps: false, homePlayers: true, mediaPage: true, mediaRecordings: true, haptics: true, hapticStrength: 'medium', hapticMethod: 'auto', hideFooter: false };
+const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true, appsPage: true, weatherPage: true, volumeSlider: true, glanceLibrary: true, pillSearch: true, pillLabels: true, searchStore: true, searchFriends: true, searchKeyboard: true, searchRecents: true, appsColumns: 7, appsOffHome: true, weatherPill: true, weatherUnits: 'auto', statusBatteryPercent: true, statusControllers: true, statusDownloads: true, volumePercent: true, volumeHold: 2, volumeInGames: false, ssBlur: true, ssRound: false, weatherInApps: false, homePlayers: true, mediaPage: true, mediaStyle: 'new', mediaRecordings: true, haptics: true, hapticStrength: 'medium', hapticMethod: 'auto', hideFooter: false };
 function createSettingsStore(kv) {
     let current = { ...DEFAULTS };
     let retained = {};
@@ -3634,6 +3634,7 @@ function createSettingsStore(kv) {
                 volumeHold: [1, 2, 3, 4].includes(raw?.volumeHold) ? raw.volumeHold : DEFAULTS.volumeHold,
                 hapticStrength: ['light', 'medium', 'strong'].includes(raw?.hapticStrength) ? raw.hapticStrength : 'medium',
                 hapticMethod: typeof raw?.hapticMethod === 'string' ? raw.hapticMethod : 'auto',
+                mediaStyle: raw?.mediaStyle === 'styled' ? 'styled' : 'new',
                 appsCollection: typeof raw?.appsCollection === 'string' ? raw.appsCollection : '',
                 homeRow: typeof raw?.homeRow === 'string' && raw.homeRow !== '' ? raw.homeRow : DEFAULTS.homeRow,
                 homeRowSort: rowSortOf(raw?.homeRowSort),
@@ -4561,9 +4562,10 @@ function SettingsPanel() {
             pickRow('volumeHold', "Stays for", "How long the slider stays after the volume changes.", [[1, '1 second'], [2, '2 seconds'], [3, '3 seconds'], [4, '4 seconds']]),
             tog('volumeInGames', "In games too", "Also in place of Steam's pop-up while a game is running.", false),
         ] }),
-        SP_JSX.jsx(SettingsFolder, { id: "media", title: "Media page", master: { label: "Shattered Home media", description: "Steam's Media (screenshots and recordings) as a Shattered Home page: big pictures by day and a full-screen viewer. Off: Steam's own.", checked: opts.mediaPage !== false, onChange: flag('mediaPage') }, children: [
-            tog('mediaRecordings', "Recordings", "Your saved game recordings beside the screenshots (they play in Steam's own player)."),
-            SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => { try { steamMediaHoldStore.set(false); DFL.Navigation.Navigate(MEDIA_ROUTE); DFL.Navigation.CloseSideMenus?.(); } catch { } }, children: "Open the media page" }) }, "open"),
+        SP_JSX.jsx(SettingsFolder, { id: "media", title: "Media page", master: { label: "Shattered Home media", description: "Steam's Media (screenshots and recordings) with the Shattered Home look. Off: Steam's own, unchanged.", checked: opts.mediaPage !== false, onChange: flag('mediaPage') }, children: [
+            pickRow('mediaStyle', "Kind", opts.mediaStyle === 'styled' ? "Steam's page, restyled: Steam's own Media page (its Share, Delete and player) with the Shattered Home look over it." : "New page: Shattered Home's own page: pictures by day, filters, a full-screen viewer (Delete on \u2630; Share is in Steam's own page).", [['new', 'New page'], ['styled', "Steam's page, restyled"]]),
+            opts.mediaStyle !== 'styled' && tog('mediaRecordings', "Recordings", "Your saved game recordings beside the screenshots (they play in Steam's own player)."),
+            opts.mediaStyle !== 'styled' && SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => { try { steamMediaHoldStore.set(false); DFL.Navigation.Navigate(MEDIA_ROUTE); DFL.Navigation.CloseSideMenus?.(); } catch { } }, children: "Open the media page" }) }, "open"),
         ] }),
         SP_JSX.jsx(SettingsFolder, { id: "haptics", title: "Haptics", master: { label: "Haptics", description: "A light tick in the trackpads as you move through Home, the Library, Apps and menus; a firmer one on A. Not in games.", checked: opts.haptics !== false, onChange: flag('haptics') }, children: [
             pickRow('hapticStrength', "Strength", "How strong the ticks are.", [['light', 'Light'], ['medium', 'Medium'], ['strong', 'Strong']]),
@@ -23288,13 +23290,12 @@ function confirmDelete(item, done, onAsking) {
         console.warn(`${LOG_PREFIX} Media: confirm failed`, error);
     }
 }
-/** ☰ on a screenshot: a small menu with Share and Delete (Delete is only ever chosen here, never on a face button). */
+/** ☰ on a screenshot: a small menu with Delete (never on a face button, so it cannot be pressed by mistake). */
 function mediaMenu(item, onDeleted, onAsking) {
     onAsking?.(true);
     const done = () => onAsking?.(false);
     try {
         DFL.showContextMenu(SP_JSX.jsxs(DFL.Menu, { label: appNameOf(item.appId) ?? (item.kind === 'clip' ? 'Recording' : 'Screenshot'), onCancel: done, children: [
-                SP_JSX.jsx(DFL.MenuItem, { onSelected: () => { done(); void shareMedia(item); }, children: "Share in Steam…" }, "share"),
                 SP_JSX.jsx(DFL.MenuItem, { tone: "destructive", onSelected: () => { done(); confirmDelete(item, (gone) => gone && onDeleted?.(item), onAsking); }, children: "Delete…" }, "delete"),
             ] }));
     }
@@ -23307,7 +23308,7 @@ function MediaTile({ item, first, onFocused, onOpen, onDeleted }) {
     const ref = SP_REACT.useRef(null);
     const name = appNameOf(item.appId) ?? (item.kind === 'clip' ? 'Recording' : 'Screenshot');
     const open = () => onOpen(item);
-    return SP_JSX.jsx(DFL.Focusable, { ref, className: "sh-s-tile sh-m-tile", focusClassName: "sh-s-focus", noFocusRing: true, preferredFocus: first, onFocus: (e) => onFocused?.(item, ref.current ?? e?.currentTarget), onActivate: open, onClick: open, onOKActionDescription: item.kind === 'clip' ? 'Play' : 'View', onSecondaryButton: () => void shareMedia(item), onSecondaryActionDescription: 'Share', onOptionsButton: () => void shareMedia(item), onOptionsActionDescription: 'Share', onMenuButton: () => mediaMenu(item, onDeleted), onMenuActionDescription: 'Share or delete', children: SP_JSX.jsxs(SP_JSX.Fragment, { children: [
+    return SP_JSX.jsx(DFL.Focusable, { ref, className: "sh-s-tile sh-m-tile", focusClassName: "sh-s-focus", noFocusRing: true, preferredFocus: first, onFocus: (e) => onFocused?.(item, ref.current ?? e?.currentTarget), onActivate: open, onClick: open, onOKActionDescription: item.kind === 'clip' ? 'Play' : 'View', onMenuButton: () => mediaMenu(item, onDeleted), onMenuActionDescription: 'Delete', children: SP_JSX.jsxs(SP_JSX.Fragment, { children: [
                 SP_JSX.jsxs("div", { className: "sh-s-box sh-m-box", children: [
                         item.thumb ? SP_JSX.jsx("img", { className: "sh-s-art", src: item.thumb, alt: "", loading: "lazy", draggable: false }) : SP_JSX.jsx("div", { className: "sh-s-name", children: name }),
                         SP_JSX.jsx("div", { className: "sh-s-shine" }),
@@ -23373,7 +23374,7 @@ function MediaViewer({ items, at, setAt, onClose, onDeleted }) {
         return null;
     const name = appNameOf(item.appId) ?? (item.kind === 'clip' ? 'Recording' : 'Screenshot');
     return SP_JSX.jsxs("div", { className: "sh-m-viewer", ref: marker, children: [
-            SP_JSX.jsx(DFL.Focusable, { ref: focusRef, className: "sh-m-viewer-focus", noFocusRing: true, onSecondaryButton: () => void shareMedia(item), onSecondaryActionDescription: 'Share', onOptionsButton: () => void shareMedia(item), onOptionsActionDescription: 'Share', onMenuButton: () => mediaMenu(item, onDeleted, (on) => { asking.current = on; }), onMenuActionDescription: 'Share or delete', onCancelButton: onClose, onCancelActionDescription: 'Close', onActivate: () => { }, children: SP_JSX.jsx("span", {}) }),
+            SP_JSX.jsx(DFL.Focusable, { ref: focusRef, className: "sh-m-viewer-focus", noFocusRing: true, onMenuButton: () => mediaMenu(item, onDeleted, (on) => { asking.current = on; }), onMenuActionDescription: 'Delete', onCancelButton: onClose, onCancelActionDescription: 'Close', onActivate: () => { }, children: SP_JSX.jsx("span", {}) }),
             SP_JSX.jsx("div", { className: "sh-m-viewer-bg", style: item.thumb ? { backgroundImage: `url("${item.thumb}")` } : undefined }),
             SP_JSX.jsx("img", { className: "sh-m-viewer-img", src: full ?? item.thumb ?? '', alt: "", draggable: false }),
             SP_JSX.jsx("div", { className: "sh-m-tap sh-m-tap-l", onClick: () => step(-1) }),
@@ -23381,7 +23382,6 @@ function MediaViewer({ items, at, setAt, onClose, onDeleted }) {
             SP_JSX.jsxs("div", { className: "sh-m-viewer-bar", children: [
                     SP_JSX.jsxs("div", { children: [SP_JSX.jsx("div", { className: "sh-m-viewer-name", children: name }), SP_JSX.jsx("div", { className: "sh-m-viewer-when", children: mediaTime(item.created) })] }),
                     SP_JSX.jsx("div", { className: "sh-m-viewer-count", children: `${at + 1} of ${items.length}` }),
-                    SP_JSX.jsxs("div", { className: "sh-m-btn", onClick: () => void shareMedia(item), children: [SP_JSX.jsx("span", { className: "sh-m-key", children: "X" }), "Share in Steam"] }),
                     SP_JSX.jsxs("div", { className: "sh-m-btn sh-m-btn-danger", onClick: del, children: [SP_JSX.jsx("span", { className: "sh-m-key", children: "\u2630" }), "Delete"] }),
                     SP_JSX.jsx("div", { className: "sh-m-viewer-close", onClick: onClose, children: "✕" }),
                 ] }),
@@ -23532,6 +23532,49 @@ function MediaPage({ onSteamRoute = false }) {
             viewing >= 0 && SP_JSX.jsx(MediaViewer, { items: viewable, at: viewing, setAt: setViewing, onClose: () => { setViewing(-1); setTimeout(() => focusElement(lastFocus.current, 'the media tile'), 0); }, onDeleted: (it) => { removeItem(it); setViewing((v) => (viewable.length <= 1 ? -1 : Math.min(v, viewable.length - 2))); } }),
         ] }) });
 }
+/**
+ * "Steam's page, restyled": Steam's own Media page (its Share, Delete and player all Steam's) with the Shattered Home
+ * look laid over it by CSS: no Steam top bar, the selected picture blurred behind the page, rounded pictures, and a white
+ * ring that lifts the selected one. Steam's class names are not known here, so the styling keys on the page's structure
+ * (a marker beside Steam's page; Steam's own focus class gpfocus).
+ */
+const MEDIA_STYLE_CSS = `
+.sh-mstyle-root { position: relative; isolation: isolate; }
+.sh-mstyle-bg { position: fixed; inset: -80px; z-index: -1; pointer-events: none; background: #06080c center / cover no-repeat; filter: blur(70px) saturate(1.5) brightness(.55); transform: scale(1.1); transition: background-image 400ms ease; }
+.sh-mstyle-veil { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(120% 80% at 15% 0%, transparent 0%, rgba(6,8,12,.5) 55%, rgba(6,8,12,.9) 100%); }
+.sh-mstyle-root, .sh-mstyle-root > div:not(.sh-mstyle-bg):not(.sh-mstyle-veil), .sh-mstyle-root > div:not(.sh-mstyle-bg):not(.sh-mstyle-veil) > div { background-color: transparent !important; background-image: none !important; }
+.sh-mstyle-root .gpfocus, .sh-mstyle-root :focus { outline: none !important; }
+.sh-mstyle-root img { border-radius: 14px; }
+.sh-mstyle-root .gpfocus img, .sh-mstyle-root img.gpfocus { box-shadow: 0 0 0 3px #fff, 0 18px 40px -14px rgba(0,0,0,.9); transform: scale(1.04); transition: transform 200ms cubic-bezier(.2,.8,.2,1), box-shadow 200ms ease; }
+.sh-mstyle-root img { transition: transform 200ms cubic-bezier(.2,.8,.2,1), box-shadow 200ms ease; }
+`;
+function MediaStyled({ steam }) {
+    const [bg, setBg] = SP_REACT.useState(null);
+    const ref = SP_REACT.useRef(null);
+    SP_REACT.useEffect(() => {
+        const root = ref.current;
+        const doc = root?.ownerDocument;
+        if (!root || !doc)
+            return undefined;
+        // The selected picture (Steam's focus moves into a tile) becomes the blurred backdrop.
+        const onFocus = (e) => {
+            const el = e.target;
+            if (!(el instanceof doc.defaultView.Element) || !root.contains(el))
+                return;
+            const img = el.tagName === 'IMG' ? el : el.querySelector?.('img');
+            if (img?.src)
+                setBg(img.src);
+        };
+        doc.addEventListener('focusin', onFocus, true);
+        return () => doc.removeEventListener('focusin', onFocus, true);
+    }, []);
+    return SP_JSX.jsxs("div", { className: "sh-mstyle-root", ref, children: [
+            SP_JSX.jsx("style", { children: MEDIA_STYLE_CSS }), SP_JSX.jsx(NoSteamTopBar, {}),
+            SP_JSX.jsx("div", { className: "sh-mstyle-bg", style: bg ? { backgroundImage: `url("${bg}")` } : undefined }),
+            SP_JSX.jsx("div", { className: "sh-mstyle-veil" }),
+            steam,
+        ] });
+}
 /** Steam's /media page shows Shattered Home's (setting "Media page"), except once after a recording asks for Steam's player. */
 function patchMediaRoute() {
     try {
@@ -23540,8 +23583,9 @@ function patchMediaRoute() {
                 if (settings.get().mediaPage === false || !routeProps || typeof routeProps !== 'object')
                     return routeProps;
                 const steam = routeProps.children;
-                if (steam?.type !== MediaSwitch)
-                    routeProps.children = SP_JSX.jsx(MediaSwitch, { steam });
+                if (steam?.type === MediaSwitch || steam?.type === MediaStyled)
+                    return routeProps;
+                routeProps.children = settings.get().mediaStyle === 'styled' ? SP_JSX.jsx(MediaStyled, { steam }) : SP_JSX.jsx(MediaSwitch, { steam });
             }
             catch (error) {
                 console.warn(`${LOG_PREFIX} Media route patch failed`, error);
@@ -23585,7 +23629,7 @@ function withAppsItem(out) {
     if (!items)
         return out;
     const wanted = shatteredMenuEntries().filter((e) => !items.some((it) => it?.key === e.key));
-    const mediaAt = settings.get?.()?.mediaPage !== false ? items.findIndex((e) => e?.key === 'media' && e?.props?.route !== MEDIA_ROUTE) : -1;
+    const mediaAt = settings.get?.()?.mediaPage !== false && settings.get?.()?.mediaStyle !== 'styled' ? items.findIndex((e) => e?.key === 'media' && e?.props?.route !== MEDIA_ROUTE) : -1;
     if (!wanted.length && mediaAt < 0)
         return out;
     if (!wanted.length) {
