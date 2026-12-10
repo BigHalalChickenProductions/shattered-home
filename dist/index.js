@@ -8093,8 +8093,11 @@ function homeCss(cardScale = CARD_SCALE_HANDHELD) {
         // it and nothing below moves (titleBlockLayout). Not clipped: the title's own bleed reaches past it.
         rule('.gh-title-slot', `height: ${t.titleLines * t.titleSize}px; display: flex; flex-direction: column; justify-content: flex-end; margin: 0; padding: 0; overflow: visible`),
         // Eyebrow, between the title and the chips: always one line (ellipsis), so it never pushes the chips.
-        rule('.gh-players', 'display: inline-flex; align-items: center; gap: 7px; margin-left: 14px; padding: 0 12px 0 10px; height: 20px; box-sizing: border-box; border-radius: 999px; background: rgba(12,16,22,.45); border: 1px solid rgba(255,255,255,.18); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .04em; word-spacing: .12em; text-transform: none; vertical-align: 0; white-space: nowrap'),
-        rule('.gh-players-dot', 'width: 6px; height: 6px; border-radius: 50%; background: #5ee08a; box-shadow: 0 0 6px #5ee08a'),
+        rule('.gh-players', 'display: inline-flex; align-items: center; gap: 9px; margin-left: 14px; padding: 0 16px 0 13px; height: 32px; box-sizing: border-box; line-height: 1; flex: none; animation: gh-fade-in 250ms ease both; border-radius: 999px; background: rgba(12,16,22,.4); border: 1px solid rgba(255,255,255,.18); backdrop-filter: blur(12px); color: #fff; font-size: 15px; font-weight: 700; letter-spacing: .01em; word-spacing: .1em; text-transform: none; vertical-align: middle; white-space: nowrap; text-shadow: none'),
+        rule('.gh-ps5-side .gh-players', 'margin-left: 0'),
+        rule('.gh-eyebrow .gh-players', 'height: 24px; font-size: 13px; padding: 0 12px 0 10px'),
+        rule('.gh-eyebrow:has(.gh-players)', 'overflow: visible; display: flex; align-items: center'),
+        rule('.gh-players-dot', 'flex: none; width: 8px; height: 8px; border-radius: 50%; background: #5ee08a; box-shadow: 0 0 6px #5ee08a'),
         rule('.gh-eyebrow', `margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; line-height: 1.2; height: ${t.eyebrow}px;
             white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--glance-accent-text)`),
         // At most two lines with an ellipsis (TITLE_BLOCK). The clip gets a bleed on every side for descenders and the
@@ -8386,7 +8389,10 @@ function homeCss(cardScale = CARD_SCALE_HANDHELD) {
         rule('.gh-root .gh-eyebrow', 'color: #fff'),
         // The block spans the screen (to the right inset) so the description can sit at its right; its own parts keep the old 620px.
         rule('.gh-root.gh-ps5 .gh-title-block', 'width: auto; right: var(--gh-side)'),
-        rule('.gh-root.gh-ps5 .gh-title-block > :not(.gh-ps5-desc)', 'max-width: 620px'),
+        rule('.gh-root.gh-ps5 .gh-title-block > :not(.gh-ps5-desc):not(.gh-ps5-side)', 'max-width: 620px'),
+        rule('.gh-root.gh-ps5 .gh-ps5-side', 'position: absolute; left: 660px; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; pointer-events: none'),
+        rule('.gh-root.gh-ps5 .gh-ps5-side > .gh-ps5-desc', 'position: static; align-self: stretch'),
+        rule('.gh-root.gh-ps5[data-gh-opening][data-gh-phase="to"] .gh-ps5-side .gh-players', 'opacity: 0; transition: opacity 180ms ease'),
         // Shattered Home: the selected game's description at the bottom-right, level with the chips and Play (plain, or in glass).
         rule('.gh-root.gh-ps5 .gh-ps5-desc', `position: absolute; left: 660px; right: 0; bottom: 0; width: auto; margin: 0; padding: 0;
             font-size: 15px; font-weight: 500; line-height: 1.5; color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.6);
@@ -21208,7 +21214,7 @@ function SpotlightHome() {
                                     focusGames();
                                 else
                                     focusElement(actionButtons()[0], 'the Play pill');
-                            } }), SP_JSX.jsx("div", { className: "gh-open-shell", "data-i": "0" }), SP_JSX.jsx("div", { className: "gh-open-shell", "data-i": "1" }), !onLibrary && uniInstalled === true && SP_JSX.jsx("div", { className: "gh-open-circle", children: SP_JSX.jsx(FaTrash, {}) }), SP_JSX.jsx("div", { className: "gh-safe", children: SP_JSX.jsxs("div", { className: `gh-page${sheetUp ? ' gh-page-up' : ''}`, children: [contentUp && game && hasFeed ? (SP_JSX.jsx("div", { className: "gh-sheet-toggle", role: "button", "aria-label": sheetUp ? 'Back to the games' : 'Show the feed', onClick: () => (sheetUp ? focusGames() : raiseSheet()), children: SP_JSX.jsx("svg", { viewBox: "0 0 28 12", "aria-hidden": "true", children: SP_JSX.jsx("path", { d: "M2 2 L14 10 L26 2" }) }) })) : null, !contentUp ? null : game ? (SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsxs("section", { className: "gh-title-block", ref: actionsRef, onFocus: onActionsFocus, onBlur: onActionsBlur, children: [onLibrary ? (SP_JSX.jsx(TitleBlock, { eyebrow: eyebrowText(null, true), title: tr('viewLibrary'), chips: data.libraryChips })) : (SP_JSX.jsx(TitleBlock, { eyebrow: collectionEyebrow(data.rowCollection, eyebrowText(data.lastPlayedLabel, false, data.focusedIsNew, data.rowCollection !== null)), title: game.name, chips: data.chips, appId: game.appId, logo: gameLogo, version: data.detailsVersion, resolve: true, players: true })), homeRowStyle === 'ps5' && homeDescription !== 'off' && !onLibrary && data.shownDescription ? SP_JSX.jsx("p", { className: `gh-ps5-desc${homeDescription === 'glass' ? ' gh-ps5-desc-glass' : ''}`, children: SP_JSX.jsx("span", { className: "gh-ps5-desc-text", children: data.shownDescription }) }, game.appId) : null, SP_JSX.jsx(ActionRow, { game: onLibrary ? null : game, running: data.focusedRunning, download: data.download, status: data.pillStatus, preferred: !restoring && focusedOnce, buttons: actionRowButtons, cloud: onLibrary ? null : cloud, onBack: focusGames, unifideck: !onLibrary && typeof uniInstalled === 'boolean' ? { installed: uniInstalled } : null })] }), !onLibrary && data.source && (SP_JSX.jsx(HomePills, { appId: game.appId, source: data.source, family: family, count: copies.count, versions: versions, onFocus: onActionsFocus, onBack: focusGames, buttons: actionRowButtons })), SP_JSX.jsx(RecentsRow, { games: data.games, selected: focusIndex, geometry: rowGeometry, nav: recentsNav, rowStyle: homeRowStyle, grayUninstalled: homeGrayUninstalled, viewport: rowViewport, expand: !cycle.narrow, snap: cycle.holding }), hasFeed && SP_JSX.jsx(FeedSheet, { data: data, tabs: feedShown, raised: sheetUp, viewport: canvas.logicalWidth - feedViewportInset(side, tv), space: feedSpace(logicalHeight, legend, raiseDelta), onZone: onZoneChange, onBackToGames: focusGames, scale: canvasScale, restore: restore, onRestored: () => setRestoring(false) })] })) : showEmptyMessage(data.games.length, data.recentsSettled) ? (
+                            } }), SP_JSX.jsx("div", { className: "gh-open-shell", "data-i": "0" }), SP_JSX.jsx("div", { className: "gh-open-shell", "data-i": "1" }), !onLibrary && uniInstalled === true && SP_JSX.jsx("div", { className: "gh-open-circle", children: SP_JSX.jsx(FaTrash, {}) }), SP_JSX.jsx("div", { className: "gh-safe", children: SP_JSX.jsxs("div", { className: `gh-page${sheetUp ? ' gh-page-up' : ''}`, children: [contentUp && game && hasFeed ? (SP_JSX.jsx("div", { className: "gh-sheet-toggle", role: "button", "aria-label": sheetUp ? 'Back to the games' : 'Show the feed', onClick: () => (sheetUp ? focusGames() : raiseSheet()), children: SP_JSX.jsx("svg", { viewBox: "0 0 28 12", "aria-hidden": "true", children: SP_JSX.jsx("path", { d: "M2 2 L14 10 L26 2" }) }) })) : null, !contentUp ? null : game ? (SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsxs("section", { className: "gh-title-block", ref: actionsRef, onFocus: onActionsFocus, onBlur: onActionsBlur, children: [onLibrary ? (SP_JSX.jsx(TitleBlock, { eyebrow: eyebrowText(null, true), title: tr('viewLibrary'), chips: data.libraryChips })) : (SP_JSX.jsx(TitleBlock, { eyebrow: collectionEyebrow(data.rowCollection, eyebrowText(data.lastPlayedLabel, false, data.focusedIsNew, data.rowCollection !== null)), title: game.name, chips: data.chips, appId: game.appId, logo: gameLogo, version: data.detailsVersion, resolve: true, players: homeRowStyle !== 'ps5' })), homeRowStyle === 'ps5' && !onLibrary ? SP_JSX.jsxs("div", { className: "gh-ps5-side", children: [SP_JSX.jsx(PlayersPill, { appId: game.appId }), homeDescription !== 'off' && data.shownDescription ? SP_JSX.jsx("p", { className: `gh-ps5-desc${homeDescription === 'glass' ? ' gh-ps5-desc-glass' : ''}`, children: SP_JSX.jsx("span", { className: "gh-ps5-desc-text", children: data.shownDescription }) }) : null] }, game.appId) : null, SP_JSX.jsx(ActionRow, { game: onLibrary ? null : game, running: data.focusedRunning, download: data.download, status: data.pillStatus, preferred: !restoring && focusedOnce, buttons: actionRowButtons, cloud: onLibrary ? null : cloud, onBack: focusGames, unifideck: !onLibrary && typeof uniInstalled === 'boolean' ? { installed: uniInstalled } : null })] }), !onLibrary && data.source && (SP_JSX.jsx(HomePills, { appId: game.appId, source: data.source, family: family, count: copies.count, versions: versions, onFocus: onActionsFocus, onBack: focusGames, buttons: actionRowButtons })), SP_JSX.jsx(RecentsRow, { games: data.games, selected: focusIndex, geometry: rowGeometry, nav: recentsNav, rowStyle: homeRowStyle, grayUninstalled: homeGrayUninstalled, viewport: rowViewport, expand: !cycle.narrow, snap: cycle.holding }), hasFeed && SP_JSX.jsx(FeedSheet, { data: data, tabs: feedShown, raised: sheetUp, viewport: canvas.logicalWidth - feedViewportInset(side, tv), space: feedSpace(logicalHeight, legend, raiseDelta), onZone: onZoneChange, onBackToGames: focusGames, scale: canvasScale, restore: restore, onRestored: () => setRestoring(false) })] })) : showEmptyMessage(data.games.length, data.recentsSettled) ? (
                                 // No recents once the boot-time retries are over: the Library action, so Home is never
                                 // a dead end. During the retries only the plain hero shows.
                                 SP_JSX.jsx("div", { className: "gh-empty", children: SP_JSX.jsx(LibraryActionRow, { preferred: true }) })) : null] }) })] }), game && !cycle.holding && SP_JSX.jsxs("div", { className: "gh-normal-cards", children: [SP_JSX.jsx(InfoCardPanel, { prefix: "gh-normal", stats: homeCleanStats(data.chips, data.playedMinutes, data.hltb, data.locale, sizeColumn).filter((s) => s.key !== 'hltb'), description: data.description }), SP_JSX.jsx(HltbCard, { prefix: "gh-normal", result: data.hltb, playedMinutes: data.playedMinutes, locale: data.locale, restyle: true })] }), game && !cycle.holding && SP_JSX.jsx(CleanInfoPanel, { className: "gh-clean-info", prefix: "gh-clean", stats: homeCleanStats(data.chips, data.playedMinutes, data.hltb, data.locale, sizeColumn) }), SP_JSX.jsx("div", { className: "gh-open-ring", "data-i": "0" }), SP_JSX.jsx("div", { className: "gh-open-ring", "data-i": "1" }), game && !cycle.holding && SP_JSX.jsx(OpenExtras, { description: data.description, hltb: data.hltb, playedMinutes: data.playedMinutes, locale: data.locale, source: data.source, family: family, familyMultiple: copies.count > 1, sourceMultiple: versions.length > 1, playedMissing: !data.chips.some((c) => c.key === 'played'), size: sizeColumn })] }));
@@ -23125,22 +23131,66 @@ function openSteamMedia() {
         console.warn(`${LOG_PREFIX} Media: could not open Steam's Media page`, error);
     }
 }
+/** The React props of the nearest element (from `el` up) that has one of `keys`. */
+function reactPropsWith(el, keys) {
+    for (let n = el; n; n = n.parentElement) {
+        const k = Object.keys(n).find((x) => x.startsWith('__reactProps'));
+        const props = k ? n[k] : null;
+        if (props && keys.some((key) => typeof props[key] === 'function'))
+            return { el: n, props };
+    }
+    return null;
+}
+const waitForMedia = async (find, ms) => {
+    const until = Date.now() + ms;
+    while (Date.now() < until) {
+        const hit = find();
+        if (hit)
+            return hit;
+        await new Promise((r) => setTimeout(r, 120));
+    }
+    return null;
+};
+/**
+ * Share: Steam's own share menu (send to your phone or another device, a QR link, a chat, Steam). It lives on Steam's
+ * Media page, so this opens that page, finds this screenshot there, and opens its options and Share for you. If a step
+ * cannot be found (Steam changed), you are left on Steam's Media page with the screenshot to share from.
+ */
 async function shareMedia(item) {
-    const S = globalThis.SteamClient?.Screenshots;
-    const x = item.steam;
-    if (item.kind === 'shot' && x && typeof S?.UploadLocalScreenshot === 'function') {
+    const doc = mainMenuDoc ?? globalThis.document;
+    openSteamMedia();
+    const name = (item.full ?? item.thumb ?? item.path ?? '').split(/[\/?#]/).filter(Boolean).find((p) => /\.(jpe?g|png)$/i.test(p)) ?? null;
+    const tile = await waitForMedia(() => {
+        const imgs = [...doc.querySelectorAll('img')];
+        const img = imgs.find((i) => (item.full && i.src === item.full) || (item.thumb && i.src === item.thumb) || (name && i.src.includes(name)));
+        return img ?? null;
+    }, 4000);
+    if (!tile) {
+        console.warn(`${LOG_PREFIX} Media share: the screenshot was not found on Steam's page`);
+        return;
+    }
+    tile.scrollIntoView?.({ block: 'center' });
+    const target = reactPropsWith(tile, ['onOptionsButton', 'onMenuButton', 'onContextMenu']);
+    try {
+        target?.el?.focus?.();
+        const fake = { currentTarget: target?.el ?? tile, target: target?.el ?? tile, preventDefault() { }, stopPropagation() { }, clientX: 0, clientY: 0 };
+        const open = target?.props.onOptionsButton ?? target?.props.onMenuButton ?? target?.props.onContextMenu;
+        open?.(fake);
+    }
+    catch (error) {
+        console.warn(`${LOG_PREFIX} Media share: Steam's options did not open`, error);
+        return;
+    }
+    const shareItem = await waitForMedia(() => [...doc.querySelectorAll('[role="menuitem"], [class*="MenuItem"], [class*="contextMenuItem"]')].find((e) => /^\s*share/i.test(e.textContent ?? '')) ?? null, 2500);
+    if (shareItem) {
+        const hit = reactPropsWith(shareItem, ['onSelected', 'onClick', 'onActivate']);
         try {
-            const ok = await S.UploadLocalScreenshot(String(x.strGameID ?? x.nAppID), x.hHandle, 8);
-            if (ok !== false) {
-                toaster.toast({ title: 'Screenshot shared', body: 'It is on your Steam profile now; share it from there.' });
-                return;
-            }
+            (hit?.props.onSelected ?? hit?.props.onClick ?? hit?.props.onActivate)?.({ currentTarget: hit.el, target: hit.el, preventDefault() { }, stopPropagation() { } });
         }
-        catch (error) {
-            console.warn(`${LOG_PREFIX} Media: Steam's share failed`, error, Object.keys(S ?? {}));
+        catch {
+            shareItem.click?.();
         }
     }
-    openSteamMedia();
 }
 async function deleteMedia(item) {
     const S = globalThis.SteamClient?.Screenshots;
