@@ -23583,9 +23583,34 @@ function MediaStyled({ steam }) {
             }
         };
         const timer = win.setInterval(check, 300);
+        // Steam's page still lays itself out for its footer (a strip kept free at the bottom): its scrolling list and the
+        // boxes around it end short of the screen's bottom, and keep a gap below the last pictures. Stretch them to the
+        // bottom and drop that gap, so the pictures use the whole screen.
+        const stretch = () => {
+            const bottom = root.getBoundingClientRect().bottom;
+            for (const el of root.querySelectorAll('div')) {
+                const cs = win.getComputedStyle(el);
+                if (!/(auto|scroll|overlay)/.test(cs.overflowY) || el.scrollHeight <= el.clientHeight + 1)
+                    continue;
+                for (let n = el; n && n !== root; n = n.parentElement) {
+                    const r = n.getBoundingClientRect();
+                    const gap = bottom - r.bottom;
+                    if (gap > 2 && gap < 160 && r.height > 100) {
+                        n.style.setProperty('height', `${r.height + gap}px`, 'important');
+                        n.style.setProperty('max-height', 'none', 'important');
+                    }
+                }
+                if (parseFloat(cs.paddingBottom) > 24)
+                    el.style.setProperty('padding-bottom', '24px', 'important');
+                el.style.setProperty('scroll-padding-bottom', '0px', 'important');
+            }
+        };
+        stretch();
+        const stretchTimer = win.setInterval(stretch, 1000);
         return () => {
             doc.removeEventListener('focusin', onFocus, true);
             win.clearInterval(timer);
+            win.clearInterval(stretchTimer);
             if (big)
                 fullScreenView.set(false);
         };
