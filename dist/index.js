@@ -23539,7 +23539,7 @@ function MediaPage({ onSteamRoute = false }) {
  * (a marker beside Steam's page; Steam's own focus class gpfocus).
  */
 const MEDIA_STYLE_CSS = `
-.sh-mstyle-root { position: relative; isolation: isolate; width: 100%; height: 100%; min-height: 100%; display: flex; flex-direction: column; }
+.sh-mstyle-root { position: fixed; inset: 0; isolation: isolate; display: flex; flex-direction: column; overflow: hidden; }
 .sh-mstyle-root > :not(style):not(.sh-mstyle-bg):not(.sh-mstyle-veil) { flex: 1 1 auto; min-height: 0; width: 100%; height: 100%; }
 .sh-mstyle-bg { position: fixed; inset: -80px; z-index: -1; pointer-events: none; background: #06080c center / cover no-repeat; filter: blur(70px) saturate(1.5) brightness(.55); transform: scale(1.1); transition: background-image 400ms ease; }
 .sh-mstyle-veil { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(120% 80% at 15% 0%, transparent 0%, rgba(6,8,12,.5) 55%, rgba(6,8,12,.9) 100%); }
@@ -23568,7 +23568,27 @@ function MediaStyled({ steam }) {
                 setBg(img.src);
         };
         doc.addEventListener('focusin', onFocus, true);
-        return () => doc.removeEventListener('focusin', onFocus, true);
+        // A picture shown (nearly) as big as the screen is Steam's full-screen view: hide the status bar meanwhile.
+        const win = doc.defaultView;
+        let big = false;
+        const check = () => {
+            const w = win.innerWidth, h = win.innerHeight;
+            const now = [...root.querySelectorAll('img, video')].some((m) => {
+                const r = m.getBoundingClientRect();
+                return r.width >= w * 0.85 && r.height >= h * 0.6;
+            });
+            if (now !== big) {
+                big = now;
+                fullScreenView.set(now);
+            }
+        };
+        const timer = win.setInterval(check, 300);
+        return () => {
+            doc.removeEventListener('focusin', onFocus, true);
+            win.clearInterval(timer);
+            if (big)
+                fullScreenView.set(false);
+        };
     }, []);
     return SP_JSX.jsxs("div", { className: "sh-mstyle-root", ref, children: [
             SP_JSX.jsx("style", { children: MEDIA_STYLE_CSS }), SP_JSX.jsx(NoSteamTopBar, {}),
