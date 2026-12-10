@@ -4563,7 +4563,7 @@ function SettingsPanel() {
         ] }),
         SP_JSX.jsx(SettingsFolder, { id: "media", title: "Media page", master: { label: "Shattered Home media", description: "Steam's Media (screenshots and recordings) as a Shattered Home page: big pictures by day and a full-screen viewer. Off: Steam's own.", checked: opts.mediaPage !== false, onChange: flag('mediaPage') }, children: [
             tog('mediaRecordings', "Recordings", "Your saved game recordings beside the screenshots (they play in Steam's own player)."),
-            SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => { try { DFL.Navigation.Navigate(MEDIA_ROUTE); DFL.Navigation.CloseSideMenus?.(); } catch { } }, children: "Open the media page" }) }, "open"),
+            SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => { try { steamMediaHoldStore.set(false); DFL.Navigation.Navigate(MEDIA_ROUTE); DFL.Navigation.CloseSideMenus?.(); } catch { } }, children: "Open the media page" }) }, "open"),
         ] }),
         SP_JSX.jsx(SettingsFolder, { id: "haptics", title: "Haptics", master: { label: "Haptics", description: "A light tick in the trackpads as you move through Home, the Library, Apps and menus; a firmer one on A. Not in games.", checked: opts.haptics !== false, onChange: flag('haptics') }, children: [
             pickRow('hapticStrength', "Strength", "How strong the ticks are.", [['light', 'Light'], ['medium', 'Medium'], ['strong', 'Strong']]),
@@ -22045,7 +22045,7 @@ function SteamWideBars() {
     const { homeStatusBar, volumeSlider, hideFooter } = useSettings();
     const viewing = SP_REACT.useSyncExternalStore(fullScreenView.subscribe, fullScreenView.get);
     const footer = hideFooter === true ? steamFooter() : null;
-    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [footer && SP_JSX.jsx("style", { children: `${footer} { display: none !important; }` }), homeStatusBar && !viewing && SP_JSX.jsx(GameStatusBar, { global: true }), volumeSlider !== false && SP_JSX.jsx(VolumeFlash, {}), SP_JSX.jsx(HapticsOnNavigation, {})] });
+    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [footer && SP_JSX.jsx("style", { children: `${footer} { display: none !important; }` }), viewing && SP_JSX.jsx("style", { children: '.gg-status-host { visibility: hidden !important; }' }), homeStatusBar && SP_JSX.jsx(GameStatusBar, { global: true }), volumeSlider !== false && SP_JSX.jsx(VolumeFlash, {}), SP_JSX.jsx(HapticsOnNavigation, {})] });
 }
 // ---- Shattered Home: Apps (a page in Steam's main menu showing one Steam collection as a square grid) ----
 const APPS_ROUTE = '/shattered-home/apps';
@@ -23073,8 +23073,41 @@ function SearchPage() {
 // ---- Media: Shattered Home's own screenshots and recordings page (in place of Steam's Media) ----
 const MEDIA_ROUTE = '/shattered-home/media';
 const MEDIA_COLUMNS = 5;
-/** After a recording asks for Steam's player: Steam's own /media page stays until Shattered Home's media page opens again. */
-let steamMediaHold = false;
+/**
+ * While set (Share, a recording, Delete of a recording): Steam's own Media page shows on /media, in place of ours, until
+ * Shattered Home's media page is opened again (from Steam's menu or the settings).
+ */
+const steamMediaHoldStore = (() => {
+    let on = false;
+    const listeners = new Set();
+    return {
+        get: () => on,
+        set(value) {
+            on = value;
+            for (const l of listeners)
+                l();
+        },
+        subscribe(l) {
+            listeners.add(l);
+            return () => listeners.delete(l);
+        },
+    };
+})();
+/** On /media: Steam's own page while the hold is on, else Shattered Home's. */
+function MediaSwitch({ steam }) {
+    const hold = SP_REACT.useSyncExternalStore(steamMediaHoldStore.subscribe, steamMediaHoldStore.get);
+    // Leaving /media ends the hold, so the next visit is Shattered Home's page again.
+    SP_REACT.useEffect(() => () => steamMediaHoldStore.set(false), []);
+    return hold ? steam : SP_JSX.jsx(MediaPage, { onSteamRoute: true });
+}
+function currentPath() {
+    try {
+        return DFL.Router?.WindowStore?.GamepadUIMainWindowInstance?.m_history?.location?.pathname ?? null;
+    }
+    catch {
+        return null;
+    }
+}
 function appNameOf(appId) {
     try {
         return globalThis.appStore?.GetAppOverviewByAppID?.(appId)?.display_name || null;
@@ -23143,21 +23176,33 @@ function mediaTime(ms) {
  * file and its thumbnail. A recording is shared and deleted in Steam's player.
  */
 function openSteamMedia() {
-    steamMediaHold = true;
+    steamMediaHoldStore.set(true);
     try {
-        DFL.Navigation.Navigate('/media');
+        if (currentPath() !== '/media')
+            DFL.Navigation.Navigate('/media');
     }
     catch (error) {
         console.warn(`${LOG_PREFIX} Media: could not open Steam's Media page`, error);
     }
 }
-/** The React props of the nearest element (from `el` up) that has one of `keys`. */
+/**
+ * The props holding one of `keys` (earlier keys first), from `el` up: Steam's Focusable keeps its controller handlers
+ * (onOptionsButton, onMenuButton…) on its component, not on the DOM element, so the React fiber chain is searched too.
+ */
 function reactPropsWith(el, keys) {
-    for (let n = el; n; n = n.parentElement) {
-        const k = Object.keys(n).find((x) => x.startsWith('__reactProps'));
-        const props = k ? n[k] : null;
-        if (props && keys.some((key) => typeof props[key] === 'function'))
-            return { el: n, props };
+    for (const key of keys) {
+        for (let n = el; n; n = n.parentElement) {
+            const pk = Object.keys(n).find((x) => x.startsWith('__reactProps'));
+            if (pk && typeof n[pk]?.[key] === 'function')
+                return { el: n, props: n[pk], key };
+            const fk = Object.keys(n).find((x) => x.startsWith('__reactFiber'));
+            for (let f = fk ? n[fk] : null, i = 0; f && i < 6; f = f.return, i += 1) {
+                if (f.stateNode && f.stateNode !== n && f.stateNode instanceof (n.ownerDocument?.defaultView?.Element ?? Element))
+                    break;
+                if (typeof f.memoizedProps?.[key] === 'function')
+                    return { el: n, props: f.memoizedProps, key };
+            }
+        }
     }
     return null;
 }
@@ -23202,12 +23247,11 @@ async function shareMedia(item) {
         return;
     }
     tile.scrollIntoView?.({ block: 'center' });
-    const target = reactPropsWith(tile, ['onOptionsButton', 'onMenuButton', 'onContextMenu']);
+    const target = reactPropsWith(tile, ['onOptionsButton', 'onMenuButton', 'onSecondaryButton', 'onContextMenu']);
     try {
         target?.el?.focus?.();
         const fake = { currentTarget: target?.el ?? tile, target: target?.el ?? tile, preventDefault() { }, stopPropagation() { }, clientX: 0, clientY: 0 };
-        const open = target?.props.onOptionsButton ?? target?.props.onMenuButton ?? target?.props.onContextMenu;
-        open?.(fake);
+        target?.props[target.key]?.(fake);
     }
     catch (error) {
         console.warn(`${LOG_PREFIX} Media share: Steam's options did not open`, error);
@@ -23217,7 +23261,7 @@ async function shareMedia(item) {
     if (shareItem) {
         const hit = reactPropsWith(shareItem, ['onSelected', 'onClick', 'onActivate']);
         try {
-            (hit?.props.onSelected ?? hit?.props.onClick ?? hit?.props.onActivate)?.({ currentTarget: hit.el, target: hit.el, preventDefault() { }, stopPropagation() { } });
+            hit?.props[hit.key]?.({ currentTarget: hit.el, target: hit.el, preventDefault() { }, stopPropagation() { } });
         }
         catch {
             shareItem.click?.();
@@ -23371,14 +23415,14 @@ const MEDIA_CSS = `
 .sh-m-viewer-count { font-size: 13px; font-weight: 700; opacity: .8; margin-left: auto; }
 .sh-m-viewer-close { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,.12); font-size: 15px; }
 `;
-function MediaPage() {
+function MediaPage({ onSteamRoute = false }) {
     const { mediaRecordings } = useSettings();
     const [items, setItems] = SP_REACT.useState(null);
     const [filter, setFilter] = SP_REACT.useState('all');
     const [game, setGame] = SP_REACT.useState(0);
     const [limit, setLimit] = SP_REACT.useState(MEDIA_COLUMNS * 12);
     const [viewing, setViewing] = SP_REACT.useState(-1);
-    SP_REACT.useEffect(() => { steamMediaHold = false; }, []);
+    SP_REACT.useEffect(() => { if (!onSteamRoute) steamMediaHoldStore.set(false); }, []);
     const removeItem = (it) => setItems((list) => (list ?? []).filter((x) => x.key !== it.key));
     SP_REACT.useEffect(() => {
         let live = true;
@@ -23419,13 +23463,7 @@ function MediaPage() {
     const open = (item) => {
         if (item.kind === 'clip') {
             // Recordings play in Steam's own player, on Steam's Media page.
-            steamMediaHold = true;
-            try {
-                DFL.Navigation.Navigate('/media');
-            }
-            catch (error) {
-                console.warn(`${LOG_PREFIX} Media: could not open Steam's player`, error);
-            }
+            openSteamMedia();
             return;
         }
         setViewing(viewable.indexOf(item));
@@ -23499,9 +23537,9 @@ function patchMediaRoute() {
             try {
                 if (settings.get().mediaPage === false || !routeProps || typeof routeProps !== 'object')
                     return routeProps;
-                if (steamMediaHold)
-                    return routeProps;
-                routeProps.children = SP_JSX.jsx(MediaPage, {});
+                const steam = routeProps.children;
+                if (steam?.type !== MediaSwitch)
+                    routeProps.children = SP_JSX.jsx(MediaSwitch, { steam });
             }
             catch (error) {
                 console.warn(`${LOG_PREFIX} Media route patch failed`, error);
