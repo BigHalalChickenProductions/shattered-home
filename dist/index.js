@@ -22045,11 +22045,59 @@ const fullScreenView = (() => {
         },
     };
 })();
+/**
+ * A game launching (Steam's launch screen, from pressing Play until the game is up): Steam's game action events
+ * (LaunchApp starts, then ends). The status bar steps aside meanwhile; at most 3 minutes, in case an end goes unseen.
+ */
+const gameLaunching = (() => {
+    let on = false;
+    let timer = 0;
+    const listeners = new Set();
+    const set = (value) => {
+        if (on === value)
+            return;
+        on = value;
+        for (const l of listeners)
+            l();
+    };
+    let registered = false;
+    const register = () => {
+        if (registered)
+            return;
+        registered = true;
+        const apps = globalThis.SteamClient?.Apps;
+        try {
+            apps?.RegisterForGameActionStart?.((actionId, appId, action) => {
+                if (String(action ?? '').toLowerCase().includes('launch')) {
+                    set(true);
+                    clearTimeout(timer);
+                    timer = setTimeout(() => set(false), 180000);
+                }
+            });
+            apps?.RegisterForGameActionEnd?.(() => {
+                clearTimeout(timer);
+                set(false);
+            });
+        }
+        catch (error) {
+            console.warn(`${LOG_PREFIX} launch events unavailable`, error);
+        }
+    };
+    return {
+        get: () => on,
+        subscribe(l) {
+            register();
+            listeners.add(l);
+            return () => listeners.delete(l);
+        },
+    };
+})();
 function SteamWideBars() {
     const { homeStatusBar, volumeSlider, hideFooter } = useSettings();
     const viewing = SP_REACT.useSyncExternalStore(fullScreenView.subscribe, fullScreenView.get);
+    const launching = SP_REACT.useSyncExternalStore(gameLaunching.subscribe, gameLaunching.get);
     const footer = hideFooter === true ? steamFooter() : null;
-    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [footer && SP_JSX.jsx("style", { children: `${footer} { display: none !important; }` }), viewing && SP_JSX.jsx("style", { children: '.gg-status-host { visibility: hidden !important; }' }), homeStatusBar && SP_JSX.jsx(GameStatusBar, { global: true }), volumeSlider !== false && SP_JSX.jsx(VolumeFlash, {}), SP_JSX.jsx(HapticsOnNavigation, {})] });
+    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [footer && SP_JSX.jsx("style", { children: `${footer} { display: none !important; }` }), (viewing || launching) && SP_JSX.jsx("style", { children: '.gg-status-host { visibility: hidden !important; }' }), homeStatusBar && SP_JSX.jsx(GameStatusBar, { global: true }), volumeSlider !== false && SP_JSX.jsx(VolumeFlash, {}), SP_JSX.jsx(HapticsOnNavigation, {})] });
 }
 // ---- Shattered Home: Apps (a page in Steam's main menu showing one Steam collection as a square grid) ----
 const APPS_ROUTE = '/shattered-home/apps';
