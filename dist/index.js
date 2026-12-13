@@ -3593,7 +3593,7 @@ function readScreensaverOptions(raw) {
 }
 
 const KEY$2 = 'settings';
-const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true, appsPage: true, weatherPage: true, volumeSlider: true, glanceLibrary: true, pillSearch: true, pillLabels: true, searchStore: true, searchFriends: true, searchKeyboard: true, searchRecents: true, appsColumns: 7, appsOffHome: true, weatherPill: true, weatherUnits: 'auto', statusBatteryPercent: true, statusControllers: true, statusDownloads: true, volumePercent: true, volumeHold: 2, volumeInGames: false, ssBlur: true, ssRound: false, weatherInApps: false, homePlayers: true, mediaPage: true, mediaStyle: 'new', mediaRecordings: true, haptics: true, hapticStrength: 'medium', hapticMethod: 'auto', hideFooter: false, achievementToast: true, achievementRarity: true, achievementGame: true, achievementPlace: 'top', achievementSeconds: 5 };
+const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true, appsPage: true, weatherPage: true, volumeSlider: true, glanceLibrary: true, pillSearch: true, pillLabels: true, searchStore: true, searchFriends: true, searchKeyboard: true, searchRecents: true, appsColumns: 7, appsOffHome: true, weatherPill: true, weatherUnits: 'auto', statusBatteryPercent: true, statusControllers: true, statusDownloads: true, volumePercent: true, volumeHold: 2, volumeInGames: false, ssBlur: true, ssRound: false, weatherInApps: false, homePlayers: true, mediaPage: true, mediaStyle: 'new', mediaRecordings: true, haptics: true, hapticStrength: 'medium', hapticMethod: 'auto', hideFooter: false, achievementToast: true, achievementRarity: true, achievementGame: true, achievementPlace: 'top', achievementSeconds: 5, achievementArtColor: true };
 function createSettingsStore(kv) {
     let current = { ...DEFAULTS };
     let retained = {};
@@ -3628,7 +3628,7 @@ function createSettingsStore(kv) {
                 weatherPage: pick('weatherPage'),
                 volumeSlider: pick('volumeSlider'),
                 glanceLibrary: pick('glanceLibrary'),
-                ...Object.fromEntries(['pillSearch', 'pillLabels', 'searchStore', 'searchFriends', 'searchKeyboard', 'searchRecents', 'appsOffHome', 'weatherPill', 'statusBatteryPercent', 'statusControllers', 'statusDownloads', 'volumePercent', 'volumeInGames', 'ssBlur', 'ssRound', 'weatherInApps', 'haptics', 'homePlayers', 'mediaPage', 'mediaRecordings', 'hideFooter', 'achievementToast', 'achievementRarity', 'achievementGame'].map((k) => [k, pick(k)])),
+                ...Object.fromEntries(['pillSearch', 'pillLabels', 'searchStore', 'searchFriends', 'searchKeyboard', 'searchRecents', 'appsOffHome', 'weatherPill', 'statusBatteryPercent', 'statusControllers', 'statusDownloads', 'volumePercent', 'volumeInGames', 'ssBlur', 'ssRound', 'weatherInApps', 'haptics', 'homePlayers', 'mediaPage', 'mediaRecordings', 'hideFooter', 'achievementToast', 'achievementRarity', 'achievementGame', 'achievementArtColor'].map((k) => [k, pick(k)])),
                 appsColumns: [5, 6, 7, 8].includes(raw?.appsColumns) ? raw.appsColumns : DEFAULTS.appsColumns,
                 weatherUnits: raw?.weatherUnits === 'f' || raw?.weatherUnits === 'c' ? raw.weatherUnits : 'auto',
                 volumeHold: [1, 2, 3, 4].includes(raw?.volumeHold) ? raw.volumeHold : DEFAULTS.volumeHold,
@@ -4565,6 +4565,7 @@ function SettingsPanel() {
             tog('volumeInGames', "In games too", "Also in place of Steam's pop-up while a game is running.", false),
         ] }),
         SP_JSX.jsx(SettingsFolder, { id: "achievements", title: "Achievement pop-up", master: { label: "Shattered Home achievement pop-up", description: "A glass card with the achievement's art, a glow and how rare it is, in place of Steam's pop-up. Off: Steam's own.", checked: opts.achievementToast !== false, onChange: flag('achievementToast') }, children: [
+            tog('achievementArtColor', "Colours from the art", "The glow and the card's tint take the achievement picture's main colour (the game's art when it has none). Off: white, gold when rare."),
             tog('achievementRarity', "Rarity", "How many players have it (gold when under 10%)."),
             tog('achievementGame', "Game name", "The game's name above the achievement's."),
             pickRow('achievementPlace', "Where", "Where the card drops in.", [['top', 'Top middle'], ['bottom', 'Bottom middle']]),
@@ -22124,7 +22125,7 @@ function achievementImageUrl(appId, image) {
     const s = String(image ?? '');
     if (!s)
         return '';
-    if (/^https?:\/\//.test(s))
+    if (/^[a-z][a-z0-9+.-]*:/i.test(s))
         return s;
     return `https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/${appId}/${s.replace(/^\/+/, '')}`;
 }
@@ -22197,6 +22198,27 @@ const achievementFeed = (() => {
         },
     };
 })();
+/** The card's colours from the achievement's picture (or the game's art): its main colour, or null; 700 ms at most. */
+function achievementTint(note) {
+    const sample = async () => {
+        if (note.image) {
+            try {
+                const img = await loadImage$1(note.image);
+                const c = img ? readAccent(img) : null;
+                if (c)
+                    return c;
+            }
+            catch { }
+        }
+        return note.appId > 0 ? await sampleAccent(note.appId) : null;
+    };
+    return Promise.race([sample().catch(() => null), new Promise((r) => setTimeout(() => r(null), 700))]);
+}
+/** "#rrggbb" as "r, g, b" for rgba(). Pure. */
+function hexRgb(hexColor) {
+    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hexColor));
+    return m ? `${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}` : null;
+}
 /** Steam's own pop-up holder (the corner its toasts appear in), found by its class module; its class, or ''. */
 const steamToastPlaceholderClass = memoLookup('toast classes', () => {
     const m = DFL.findClassModule((x) => x && typeof x.GamepadToastPlaceholder === 'string');
@@ -22259,6 +22281,8 @@ function AchievementToast() {
     const busy = SP_REACT.useRef(false);
     const secs = SP_REACT.useRef(5);
     secs.current = opts.achievementSeconds || 5;
+    const artColour = SP_REACT.useRef(true);
+    artColour.current = opts.achievementArtColor !== false;
     SP_REACT.useEffect(() => {
         if (!on)
             return;
@@ -22278,12 +22302,17 @@ function AchievementToast() {
             timers.push(setTimeout(() => setPhase('out'), secs.current * 1000));
             timers.push(setTimeout(next, secs.current * 1000 + 420));
         };
-        const off = achievementFeed.subscribe((note) => {
-            queue.current.push(note);
+        let live = true;
+        const off = achievementFeed.subscribe(async (note) => {
+            const tint = artColour.current ? await achievementTint(note) : null;
+            if (!live)
+                return;
+            queue.current.push({ ...note, tint });
             if (!busy.current)
                 next();
         });
         return () => {
+            live = false;
             off();
             timers.forEach(clearTimeout);
             queue.current = [];
@@ -22296,13 +22325,15 @@ function AchievementToast() {
     const placeholder = steamToastPlaceholderClass();
     const n = shown;
     const rare = n?.rarity != null && n.rarity < 10;
-    const glow = rare ? '#ffd257' : n?.unlocked === false ? '#8fd0ff' : '#ffffff';
+    const tint = n?.tint && hexRgb(n.tint) ? n.tint : null;
+    const glow = tint ? legibleAccent(tint) : rare ? '#ffd257' : n?.unlocked === false ? '#8fd0ff' : '#ffffff';
+    const tintStyle = tint ? { background: `radial-gradient(120% 160% at 0% 0%, rgba(${hexRgb(tint)}, .5), rgba(${hexRgb(tint)}, .16) 55%, rgba(14,16,22,.8) 100%)`, borderColor: `rgba(${hexRgb(glow)}, .35)` } : {};
     const game = n && opts.achievementGame !== false ? (n.preview ? 'Shattered Home' : appName(n.appId)) : '';
     const place = opts.achievementPlace === 'bottom' ? 'bottom' : 'top';
     return SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx("span", { ref: marker, style: { display: 'none' } }), doc && on &&
                 SP_REACTDOM.createPortal(SP_JSX.jsxs("div", { className: "sh-ach-host", style: { position: 'fixed', top: 0, left: 0, width: canvas.logicalWidth, height: canvas.logicalHeight ?? 800, transformOrigin: 'top left', transform: `scale(${canvas.scale})`, zIndex: STATUS_Z + 4600, pointerEvents: 'none' }, children: [
                         SP_JSX.jsx("style", { children: ACH_CSS + (n ? `\n.gg-status-host { visibility: hidden !important; }` + (placeholder ? `\n.${placeholder} { visibility: hidden !important; }` : '') : '') }),
-                        n && SP_JSX.jsxs("div", { className: `sh-ach sh-ach-${place}${phase === 'in' ? ' sh-ach-in' : phase === 'out' ? ' sh-ach-in sh-ach-out' : ''}`, style: { '--sh-ach-glow': glow }, children: [
+                        n && SP_JSX.jsxs("div", { className: `sh-ach sh-ach-${place}${phase === 'in' ? ' sh-ach-in' : phase === 'out' ? ' sh-ach-in sh-ach-out' : ''}`, style: { '--sh-ach-glow': glow, ...tintStyle }, children: [
                                 SP_JSX.jsx("div", { className: "sh-ach-art", children: n.image ? SP_JSX.jsx("img", { className: "sh-ach-img", src: n.image, alt: "" }) : SP_JSX.jsx("div", { className: "sh-ach-img sh-ach-trophy", children: SP_JSX.jsx(TrophyGlyph, {}) }) }),
                                 SP_JSX.jsxs("div", { className: "sh-ach-text", children: [
                                         SP_JSX.jsxs("div", { className: "sh-ach-eyebrow", children: [SP_JSX.jsx(TrophyGlyph, {}), SP_JSX.jsx("span", { children: n.unlocked ? (rare ? 'Rare achievement' : 'Achievement unlocked') : 'Achievement progress' }), game && SP_JSX.jsxs("span", { className: "sh-ach-game", children: ["· ", game] })] }),
