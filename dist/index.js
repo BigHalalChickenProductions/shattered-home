@@ -3593,7 +3593,7 @@ function readScreensaverOptions(raw) {
 }
 
 const KEY$2 = 'settings';
-const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true, appsPage: true, weatherPage: true, volumeSlider: true, glanceLibrary: true, pillSearch: true, pillLabels: true, searchStore: true, searchFriends: true, searchKeyboard: true, searchRecents: true, appsColumns: 7, appsOffHome: true, weatherPill: true, weatherUnits: 'auto', statusBatteryPercent: true, statusControllers: true, statusDownloads: true, volumePercent: true, volumeHold: 2, volumeInGames: false, ssBlur: true, ssRound: false, weatherInApps: false, homePlayers: true, mediaPage: true, mediaStyle: 'new', mediaRecordings: true, haptics: true, hapticStrength: 'medium', hapticMethod: 'auto', hideFooter: false, achievementToast: true, achievementRarity: true, achievementGame: true, achievementPlace: 'top', achievementSeconds: 5, achievementArtColor: true };
+const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true, appsPage: true, weatherPage: true, volumeSlider: true, glanceLibrary: true, pillSearch: true, pillLabels: true, searchStore: true, searchFriends: true, searchKeyboard: true, searchRecents: true, appsColumns: 7, appsOffHome: true, weatherPill: true, weatherUnits: 'auto', statusBatteryPercent: true, statusControllers: true, statusDownloads: true, volumePercent: true, volumeHold: 2, volumeInGames: false, ssBlur: true, ssRound: false, weatherInApps: false, homePlayers: true, mediaPage: true, mediaStyle: 'new', mediaRecordings: true, haptics: true, hapticStrength: 'medium', hapticMethod: 'auto', hideFooter: false, achievementToast: true, achievementRarity: true, achievementGame: true, achievementPlace: 'top', achievementSeconds: 5, achievementArtColor: true, cloudButton: false };
 function createSettingsStore(kv) {
     let current = { ...DEFAULTS };
     let retained = {};
@@ -3628,7 +3628,7 @@ function createSettingsStore(kv) {
                 weatherPage: pick('weatherPage'),
                 volumeSlider: pick('volumeSlider'),
                 glanceLibrary: pick('glanceLibrary'),
-                ...Object.fromEntries(['pillSearch', 'pillLabels', 'searchStore', 'searchFriends', 'searchKeyboard', 'searchRecents', 'appsOffHome', 'weatherPill', 'statusBatteryPercent', 'statusControllers', 'statusDownloads', 'volumePercent', 'volumeInGames', 'ssBlur', 'ssRound', 'weatherInApps', 'haptics', 'homePlayers', 'mediaPage', 'mediaRecordings', 'hideFooter', 'achievementToast', 'achievementRarity', 'achievementGame', 'achievementArtColor'].map((k) => [k, pick(k)])),
+                ...Object.fromEntries(['pillSearch', 'pillLabels', 'searchStore', 'searchFriends', 'searchKeyboard', 'searchRecents', 'appsOffHome', 'weatherPill', 'statusBatteryPercent', 'statusControllers', 'statusDownloads', 'volumePercent', 'volumeInGames', 'ssBlur', 'ssRound', 'weatherInApps', 'haptics', 'homePlayers', 'mediaPage', 'mediaRecordings', 'hideFooter', 'achievementToast', 'achievementRarity', 'achievementGame', 'achievementArtColor', 'cloudButton'].map((k) => [k, pick(k)])),
                 appsColumns: [5, 6, 7, 8].includes(raw?.appsColumns) ? raw.appsColumns : DEFAULTS.appsColumns,
                 weatherUnits: raw?.weatherUnits === 'f' || raw?.weatherUnits === 'c' ? raw.weatherUnits : 'auto',
                 volumeHold: [1, 2, 3, 4].includes(raw?.volumeHold) ? raw.volumeHold : DEFAULTS.volumeHold,
@@ -4531,7 +4531,7 @@ function SettingsPanel() {
     const pickRow = (key, label, description, options) => SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label, description, menuLabel: label, rgOptions: options.map(([data, text]) => ({ data, label: text })), selectedOption: opts[key], onChange: (o) => void settings.setOption(key, o.data).then(() => { if (key === 'weatherUnits') { weatherFull = null; weatherFullAt = 0; void loadWeather(true); } }) }) }, key);
     return (SP_JSX.jsxs(SP_JSX.Fragment, { children: [
         SP_JSX.jsx(SettingsFolder, { id: "game", title: "Game page", master: { label: "Shattered Home game page", description: "Steam's game page with the Shattered Home look: big art, the Play pill, your stats and HowLongToBeat.", checked: enabled, onChange: (value) => settings.setEnabled(value) }, children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Launch animation", description: "On: when a game starts, its logo glides to the middle over its darkened art, with \"Launching\". Off: Steam's own launch screen.", checked: launchAnimation, onChange: (value) => settings.setLaunchAnimation(value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Game sheet", description: "On: Down from the bottom of a game's page raises a sheet with its trailers and screenshots, your stuff, community content and game info, in place of Steam's tabs. Off: Steam's tabs.", checked: gameSheet, onChange: (value) => settings.setGameSheet(value) }) }), enabled && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Clean look", description: "One row at the bottom: Play, your stats and the store, over the full art. No description or HowLongToBeat cards.", checked: cleanPage, onChange: (value) => settings.setCleanPage(value) }) })), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Game logo", description: "Shows the game's logo instead of its name, on Home and the game page. A game without a logo keeps its name.", checked: gameLogo, onChange: (value) => settings.setGameLogo(value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label: "Hero art", description: HERO_FIT_COPY[heroFit], menuLabel: "Hero art", rgOptions: HERO_FITS.map((fit) => ({ data: fit, label: fit === 'fill' ? 'Fill' : 'Fit' })), selectedOption: heroFit, onChange: (option) => settings.setHeroFit(option.data) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label: "Play button", description: playButtonStyle === 'colored' ? "Colored: filled with the game's colour, as before." : "Glass: see-through, like the game page's other buttons.", menuLabel: "Play button", rgOptions: [{ data: 'glass', label: 'Glass' }, { data: 'colored', label: 'Colored' }], selectedOption: playButtonStyle, onChange: (option) => settings.setPlayButtonStyle(option.data) }) })] }),
-        SP_JSX.jsx(SettingsFolder, { id: "home", title: "Home page", master: { label: "Spotlight Home", description: "Replaces Steam's Home screen with Shattered Home's: your games row over full-screen art, the news and friends sheet below.", checked: spotlightHome, onChange: (value) => settings.setSpotlightHome(value) }, children: [...spotRows.map((r) => (SP_JSX.jsx(DFL.PanelSectionRow, { children: spotlightRow[r] }, r))), tog('homePlayers', "Players now", "A small pill by the selected game: how many people are playing it right now (Steam games).")] }),
+        SP_JSX.jsx(SettingsFolder, { id: "home", title: "Home page", master: { label: "Spotlight Home", description: "Replaces Steam's Home screen with Shattered Home's: your games row over full-screen art, the news and friends sheet below.", checked: spotlightHome, onChange: (value) => settings.setSpotlightHome(value) }, children: [...spotRows.map((r) => (SP_JSX.jsx(DFL.PanelSectionRow, { children: spotlightRow[r] }, r))), tog('homePlayers', "Players now", "A small pill by the selected game: how many people are playing it right now (Steam games)."), tog('cloudButton', "Cloud saves button", "The round cloud button by Play (on Home and on the game page). Off: hidden.", false)] }),
         SP_JSX.jsx(GlanceLibrarySettings, {}),
         SP_JSX.jsx(SettingsFolder, { id: "pill", title: "Home's top pill", master: { label: "Search, Apps and weather pill", description: "A pill at the top-left of Home. Press Up from the games to reach it.", checked: homeTopBar !== false, onChange: (value) => settings.setHomeTopBar(value) }, children: [
             tog('pillSearch', "Search", "The Search button in the pill."),
@@ -14275,6 +14275,7 @@ function useUnifideckCloud(appId, active) {
  * page would show no cloud status. A state read for the previous game is never shown for the new one.
  */
 function useCloud(appId) {
+    const { cloudButton } = useSettings();
     const read = () => ({ id: appId, cloud: appId === null ? null : readCloud(appId) });
     const [state, setState] = SP_REACT.useState(read);
     SP_REACT.useEffect(() => {
@@ -14293,7 +14294,7 @@ function useCloud(appId) {
     const steam = cloudFor(state, appId, readCloud);
     // Steam shows none for a Unifideck game (a shortcut): its own cloud saves stand in.
     const unifideck = useUnifideckCloud(appId, steam === null);
-    return steam ?? unifideck;
+    return cloudButton === true ? (steam ?? unifideck) : null;
 }
 
 /** How long the page is watched for Unifideck's row (it mounts after ours). */
@@ -22366,11 +22367,20 @@ function GameToastHidesBar() {
     return SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx("span", { ref: marker, style: { display: 'none' } }), toast && SP_JSX.jsx("style", { children: '.gg-status-host { visibility: hidden !important; }' })] });
 }
 function SteamWideBars() {
-    const { homeStatusBar, volumeSlider, hideFooter } = useSettings();
+    const { homeStatusBar, volumeSlider, hideFooter, cloudButton } = useSettings();
     const viewing = SP_REACT.useSyncExternalStore(fullScreenView.subscribe, fullScreenView.get);
     const launching = SP_REACT.useSyncExternalStore(gameLaunching.subscribe, gameLaunching.get);
     const footer = hideFooter === true ? steamFooter() : null;
-    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [footer && SP_JSX.jsx("style", { children: `${footer} { display: none !important; }` }), (viewing || launching) && SP_JSX.jsx("style", { children: '.gg-status-host { visibility: hidden !important; }' }), homeStatusBar && SP_JSX.jsx(GameStatusBar, { global: true }), volumeSlider !== false && SP_JSX.jsx(VolumeFlash, {}), SP_JSX.jsx(InGameVolumeHidesBar, {}), SP_JSX.jsx(AchievementToast, {}), SP_JSX.jsx(GameToastHidesBar, {}), SP_JSX.jsx(HapticsOnNavigation, {})] });
+    let cloudRow = null;
+    if (cloudButton !== true) {
+        try {
+            cloudRow = cls(themeClasses().play, 'CloudStatusRow') || null;
+        }
+        catch {
+            cloudRow = null;
+        }
+    }
+    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [footer && SP_JSX.jsx("style", { children: `${footer} { display: none !important; }` }), cloudRow && SP_JSX.jsx("style", { children: `${cloudRow} { display: none !important; }` }), (viewing || launching) && SP_JSX.jsx("style", { children: '.gg-status-host { visibility: hidden !important; }' }), homeStatusBar && SP_JSX.jsx(GameStatusBar, { global: true }), volumeSlider !== false && SP_JSX.jsx(VolumeFlash, {}), SP_JSX.jsx(InGameVolumeHidesBar, {}), SP_JSX.jsx(AchievementToast, {}), SP_JSX.jsx(GameToastHidesBar, {}), SP_JSX.jsx(HapticsOnNavigation, {})] });
 }
 // ---- Shattered Home: Apps (a page in Steam's main menu showing one Steam collection as a square grid) ----
 const APPS_ROUTE = '/shattered-home/apps';
