@@ -22092,12 +22092,29 @@ const gameLaunching = (() => {
         },
     };
 })();
+/** In a game, the status bar steps aside while the volume changes (whichever slider shows), back after the slider fades. */
+function InGameVolumeHidesBar() {
+    const { volume } = useSteamVolume(true);
+    const { volumeHold } = useSettings();
+    const [hide, setHide] = SP_REACT.useState(false);
+    const last = SP_REACT.useRef(volume);
+    SP_REACT.useEffect(() => {
+        const prev = last.current;
+        last.current = volume;
+        if (prev === null || volume === null || volume === prev || !steamGameRunning())
+            return;
+        setHide(true);
+        const timer = setTimeout(() => setHide(false), ((volumeHold || 2) + 0.5) * 1000);
+        return () => clearTimeout(timer);
+    }, [volume]);
+    return hide ? SP_JSX.jsx("style", { children: '.gg-status-host { visibility: hidden !important; }' }) : null;
+}
 function SteamWideBars() {
     const { homeStatusBar, volumeSlider, hideFooter } = useSettings();
     const viewing = SP_REACT.useSyncExternalStore(fullScreenView.subscribe, fullScreenView.get);
     const launching = SP_REACT.useSyncExternalStore(gameLaunching.subscribe, gameLaunching.get);
     const footer = hideFooter === true ? steamFooter() : null;
-    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [footer && SP_JSX.jsx("style", { children: `${footer} { display: none !important; }` }), (viewing || launching) && SP_JSX.jsx("style", { children: '.gg-status-host { visibility: hidden !important; }' }), homeStatusBar && SP_JSX.jsx(GameStatusBar, { global: true }), volumeSlider !== false && SP_JSX.jsx(VolumeFlash, {}), SP_JSX.jsx(HapticsOnNavigation, {})] });
+    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [footer && SP_JSX.jsx("style", { children: `${footer} { display: none !important; }` }), (viewing || launching) && SP_JSX.jsx("style", { children: '.gg-status-host { visibility: hidden !important; }' }), homeStatusBar && SP_JSX.jsx(GameStatusBar, { global: true }), volumeSlider !== false && SP_JSX.jsx(VolumeFlash, {}), SP_JSX.jsx(InGameVolumeHidesBar, {}), SP_JSX.jsx(HapticsOnNavigation, {})] });
 }
 // ---- Shattered Home: Apps (a page in Steam's main menu showing one Steam collection as a square grid) ----
 const APPS_ROUTE = '/shattered-home/apps';
