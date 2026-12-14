@@ -13307,6 +13307,7 @@ function openQuickAccess(tab) {
     }
 }
 function statusNavigate(route) {
+    markLeaving();
     try {
         DFL.Navigation.Navigate(route);
     }
@@ -13314,15 +13315,35 @@ function statusNavigate(route) {
         console.warn(`${LOG_PREFIX} status bar: could not open ${route}`, error);
     }
 }
+/** Your Steam profile page in Steam's own web view (as Steam's top bar avatar opens it); Quick Access Friends if unavailable. */
+function openOwnProfile() {
+    try {
+        const url = globalThis.urlStore?.ResolveURL?.('SteamIDMyProfile') ?? '';
+        if (/^https:\/\/steamcommunity\.com\/(profiles|id)\/[A-Za-z0-9_-]+\/?$/.test(url)) {
+            markLeaving();
+            const win = globalThis.SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance;
+            if (typeof win?.Navigator?.ExternalWeb === 'function')
+                win.Navigator.ExternalWeb(url);
+            else
+                DFL.Navigation.NavigateToExternalWeb(url);
+            return;
+        }
+    }
+    catch (error) {
+        console.warn(`${LOG_PREFIX} status bar: could not open your profile`, error);
+    }
+    openQuickAccess('friends');
+}
 const STATUS_ACTIONS = {
     download: () => statusNavigate('/downloads'),
     connection: () => statusNavigate('/settings/internet'),
     controllers: () => statusNavigate('/settings/controller'),
-    battery: () => openQuickAccess('settings'),
+    // Steam's own top bar does the same since SteamOS 3.7: its battery opens Settings > Power.
+    battery: () => statusNavigate('/settings/power'),
     clock: () => openQuickAccess('notifications'),
-    profile: () => openQuickAccess('friends'),
+    profile: () => openOwnProfile(),
 };
-const STATUS_LABELS = { download: 'Downloads', connection: 'Internet settings', controllers: 'Controller settings', battery: 'Quick settings', clock: 'Notifications', profile: 'Friends' };
+const STATUS_LABELS = { download: 'Downloads', connection: 'Internet settings', controllers: 'Controller settings', battery: 'Power settings', clock: 'Notifications', profile: 'Your profile' };
 /** Which status button the controller is on (Home's top row reaches them) and which ones the bar shows now, in order. */
 const statusNav = (() => {
     let focus = null;
