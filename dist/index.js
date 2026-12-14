@@ -13372,7 +13372,7 @@ const DOT_LABEL = { online: () => tr('online'), away: () => tr('away'), off: () 
  * then a dot for your own online status. `away` fades it all out while focus is in Steam's own top bar. An item Steam
  * has not reported is left out.
  */
-function StatusBar({ away: topBarFocus, scale }) {
+function StatusBar({ away: topBarFocus, scale, nav = null }) {
     SP_REACT.useEffect(() => startStatus(), []);
     SP_REACT.useEffect(() => acquireDownloads(), []);
     const { battery, connection, controllers } = SP_REACT.useSyncExternalStore(subscribeStatus, statusState, statusState);
@@ -13414,7 +13414,41 @@ function StatusBar({ away: topBarFocus, scale }) {
     const showControllers = statusControllers !== false && controllerItems(controllers).shown.length > 0;
     const keys = [showDownload && 'download', conn && 'connection', showControllers && 'controllers', battery && 'battery', 'clock', dot && 'profile'].filter(Boolean);
     SP_REACT.useEffect(() => { statusNav.setItems(keys); });
-    const btn = (key, className, label, children, extra = {}) => SP_JSX.jsx("span", { className: `${className} gh-status-btn${focusKey === key ? ' gh-status-focus' : ''}`, "data-sk": key, role: "button", "aria-label": label, title: STATUS_LABELS[key], onClick: (e) => { e.stopPropagation?.(); pressStatus(key); }, ...extra, children });
+    const navRefs = SP_REACT.useRef({});
+    const move = (key, dir) => {
+        const at = keys.indexOf(key);
+        const next = keys[at + dir];
+        if (next && navRefs.current[next])
+            focusElement(navRefs.current[next], 'the status bar');
+        else if (dir < 0)
+            nav?.onLeft?.();
+        else
+            nav?.onRight?.();
+    };
+    const btn = (key, className, label, children, extra = {}) => nav
+        ? SP_JSX.jsx(DFL.Focusable, { className: `${className} gh-status-btn`, focusClassName: "gh-status-focus", noFocusRing: true, "data-sk": key, "aria-label": label, ...extra,
+            ref: (el) => { navRefs.current[key] = el; if (key === keys[0] && nav.firstRef) nav.firstRef.current = el; if (key === keys[keys.length - 1] && nav.lastRef) nav.lastRef.current = el; },
+            onActivate: () => pressStatus(key), onClick: (e) => { e?.stopPropagation?.(); pressStatus(key); },
+            onButtonDown: (evt) => {
+                const button = Number(evt?.detail?.button);
+                const stop = () => { evt.preventDefault?.(); evt.stopPropagation?.(); };
+                if (button === 1) {
+                    stop();
+                    if (!evt?.detail?.is_repeat)
+                        pressStatus(key);
+                }
+                else if (button === 11 || button === 12) {
+                    stop();
+                    move(key, button === 12 ? 1 : -1);
+                }
+                else if (button === 9)
+                    stop();
+                else if (button === 10) {
+                    stop();
+                    nav.onDown?.(evt);
+                }
+            }, children }, key)
+        : SP_JSX.jsx("span", { className: `${className} gh-status-btn${focusKey === key ? ' gh-status-focus' : ''}`, "data-sk": key, role: "button", "aria-label": label, title: STATUS_LABELS[key], onClick: (e) => { e.stopPropagation?.(); pressStatus(key); }, ...extra, children });
     return (SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx("span", { ref: marker, style: { display: 'none' } }), SP_JSX.jsx("style", { children: COVER_CSS }), SP_JSX.jsxs("div", { className: `gh-status${away ? ' gh-status-away' : ''}`, "aria-hidden": away, style: style, children: [SP_JSX.jsxs("div", { className: "gh-status-pill", children: [
                     showDownload && btn('download', 'gh-status-item gh-status-download', `${tr('download')} ${percent}%`, [SP_JSX.jsx(DownloadIcon, {}, "i"), percent, "%"]),
                     conn && btn('connection', `gh-status-item gh-status-${connection}`, conn.label(), SP_JSX.jsx(conn.icon, {})),
@@ -20771,7 +20805,6 @@ function HomeVolume({ onLeft, onRight, onDown, volRef }) {
             ] }) });
 }
 const TOPBAR_CSS = `
-.gh-status-standin { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
 .gh-topbar { position: absolute; left: ${STATUS_BAR.right}px; top: ${STATUS_BAR.centreY - SOURCE_PILL.height / 2}px; height: ${SOURCE_PILL.height}px;
   display: flex; align-items: center; gap: 2px; padding: 0 3px; border-radius: 999px; border: 1px solid; pointer-events: auto;
   ${sourcePillLook(px$3)} padding: 0 3px; color: rgba(255,255,255,.9); transition: opacity 200ms ease; }
@@ -20804,49 +20837,8 @@ const TOPBAR_CSS = `
  * Drawn on Home's canvas scale in a body portal, like the status bar; its buttons are in Steam's focus tree (Up from the
  * games, Down back to them).
  */
-/**
- * Home's top row goes on past the volume slider into the status bar: one invisible stand-in per status button (the bar
- * itself is drawn outside Home's page, where the controller cannot reach), the real button lit while its stand-in has
- * focus. A opens it; Left/Right move along, Left past the first goes back to `onLeft`.
- */
-function StatusStandIns({ onLeft, onDown, firstRef }) {
-    const items = SP_REACT.useSyncExternalStore(statusNav.subscribe, statusNav.items, statusNav.items);
-    const refs = SP_REACT.useRef([]);
-    SP_REACT.useEffect(() => () => statusNav.setFocus(null), []);
-    return SP_JSX.jsx(SP_JSX.Fragment, { children: items.map((key, i) => SP_JSX.jsx(DFL.Focusable, { className: "gh-status-standin", noFocusRing: true, focusClassName: "gh-status-standin-focus", "aria-label": STATUS_LABELS[key], ref: (el) => { refs.current[i] = el; if (i === 0 && firstRef) firstRef.current = el; },
-            onFocus: () => statusNav.setFocus(key), onBlur: () => { if (statusNav.focus() === key) statusNav.setFocus(null); },
-            onActivate: () => pressStatus(key),
-            onButtonDown: (evt) => {
-                const button = Number(evt?.detail?.button);
-                const stop = () => { evt.preventDefault?.(); evt.stopPropagation?.(); };
-                if (button === 1) {
-                    stop();
-                    if (!evt?.detail?.is_repeat)
-                        pressStatus(key);
-                    return;
-                }
-                if (button === 11 || button === 12) {
-                    stop();
-                    if (button === 11 && i === 0)
-                        onLeft?.();
-                    else {
-                        const next = refs.current[Math.max(0, Math.min(items.length - 1, i + (button === 12 ? 1 : -1)))];
-                        if (next)
-                            focusElement(next, 'the status bar');
-                    }
-                    return;
-                }
-                if (button === 9) {
-                    stop();
-                    return;
-                }
-                if (button === 10) {
-                    stop();
-                    onDown?.(evt);
-                }
-            } }, key)) });
-}
 function HomeTopBar({ hidden, barRef, onDown }) {
+    // (the status bar is drawn here too, see below)
     const [doc, setDoc] = SP_REACT.useState(null);
     const marker = SP_REACT.useCallback((el) => {
         if (el)
@@ -20878,7 +20870,9 @@ function HomeTopBar({ hidden, barRef, onDown }) {
     const kind = weather ? weatherKind(weather.code, weather.day) : null;
     const volRef = SP_REACT.useRef(null);
     const statusRef = SP_REACT.useRef(null);
+    const statusLastRef = SP_REACT.useRef(null);
     const pillFlags = useSettings();
+    const withStatus = pillFlags.homeStatusBar !== false;
     const toLastChip = () => {
         const chips = [...(barRef.current?.querySelectorAll?.('.gh-top-chip') ?? [])];
         if (chips.length)
@@ -20909,12 +20903,12 @@ function HomeTopBar({ hidden, barRef, onDown }) {
                                     const next = chips[Math.max(0, Math.min(chips.length - 1, (at < 0 ? 0 : at) + (button === 12 ? 1 : -1)))];
                                     evt.preventDefault?.();
                                     evt.stopPropagation?.();
-                                    if (button === 12 && at === chips.length - 1 && volRef.current) { // past the weather: the volume slider
-                                        focusElement(volRef.current, 'the volume slider');
+                                    if (button === 12 && at === chips.length - 1 && statusRef.current) { // past the weather: the status bar
+                                        focusElement(statusRef.current, 'the status bar');
                                         return;
                                     }
-                                    if (button === 12 && at === chips.length - 1 && statusRef.current) { // no slider: the status bar
-                                        focusElement(statusRef.current, 'the status bar');
+                                    if (button === 12 && at === chips.length - 1 && volRef.current) { // no status bar: the volume slider
+                                        focusElement(volRef.current, 'the volume slider');
                                         return;
                                     }
                                     if (next && next !== chips[at])
@@ -20933,8 +20927,9 @@ function HomeTopBar({ hidden, barRef, onDown }) {
                                 null,
                                 weather && pillFlags.weatherPage !== false && pillFlags.weatherPill !== false && chip('weather', `${weather.temp}\u00b0`, SP_JSX.jsx(WeatherIcon, { kind: kind.kind, mono: true }), () => { try { DFL.Navigation.Navigate(WEATHER_ROUTE); } catch (error) { console.warn(`${LOG_PREFIX} Home: weather page`, error); } }, SP_JSX.jsx("span", { className: "gh-top-temp", children: `${weather.temp}\u00b0` })),
                             ] }),
-                        pillFlags.volumeSlider !== false && SP_JSX.jsx(HomeVolume, { volRef, onDown, onLeft: toLastChip, onRight: () => { if (statusRef.current) focusElement(statusRef.current, 'the status bar'); } }),
-                        SP_JSX.jsx(StatusStandIns, { firstRef: statusRef, onDown, onLeft: () => { if (pillFlags.volumeSlider !== false && volRef.current) focusElement(volRef.current, 'the volume slider'); else toLastChip(); } }),
+                        pillFlags.volumeSlider !== false && SP_JSX.jsx(HomeVolume, { volRef, onDown, onLeft: () => { if (statusLastRef.current) focusElement(statusLastRef.current, 'the status bar'); else toLastChip(); } }),
+                        // The status bar, in Home's own page so the controller reaches it: Right from the pill's last button.
+                        withStatus && SP_JSX.jsxs("div", { className: "gg-status-host gh-status-home", style: { position: 'absolute', top: 0, right: 0, width: '100%', height: 0, pointerEvents: 'none' }, children: [SP_JSX.jsx("style", { children: statusCss() }), SP_JSX.jsx(StatusBar, { away: false, scale: canvas.scale, nav: { firstRef: statusRef, lastRef: statusLastRef, onDown, onLeft: toLastChip, onRight: () => { if (pillFlags.volumeSlider !== false && volRef.current) focusElement(volRef.current, 'the volume slider'); } } })] }),
                     ] })] });
 }
 function SpotlightHome() {
@@ -21498,7 +21493,7 @@ function SpotlightHome() {
             return undefined;
         return keepSteamFocus(rootRef.current, RETURN_TIMINGS.hold);
     }, [contentUp, restore]);
-    return (SP_JSX.jsxs("div", { ref: rootRef, className: `gh-root${departedAt !== null ? ' gh-departed' : ''}${back ? ' gh-back' : ''}${heroFit === 'fit' ? ' gh-fit' : ''}${homeRowStyle === 'ps5' ? ' gh-ps5' : ''}${playButtonStyle !== 'colored' ? ' gh-play-glass' : ''}`, onPointerDown: onRootPointerDown, onPointerUp: onRootPointerUp, onPointerCancel: onRootPointerCancel, onWheel: onRootWheel, style: { '--glance-accent': accent, '--glance-accent-text': legibleAccent(accent), '--gh-dim': sheetUp ? DIM_SHEET : DIM_REST, '--gh-side': `${side}px`, '--gh-row': `${rowInset(side, tv)}px`, '--gh-pill': `${pillInset(tv)}px`, '--gh-bottom': `${legend}px`, '--gh-shift': `${stack.shift}px`, '--gh-raise': `${FEED_SHEET.raise + raiseDelta}px`, ...giveWayVars(give) }, children: [SP_JSX.jsx("style", { children: css }), enterOff && SP_JSX.jsx("style", { children: enterOff }), SP_JSX.jsx(HeroBackground, { appId: resolved ? shownGame?.appId ?? null : null, detailsVersion: data.detailsVersion, neighbours: heroNeighbours }), SP_JSX.jsx("div", { className: "gh-hero-open" }), SP_JSX.jsx("div", { className: "gh-scrim gh-scrim-dim" }), SP_JSX.jsx("div", { className: "gh-scrim gh-scrim-page" }), SP_JSX.jsxs("div", { className: "gh-canvas", style: canvasStyle(canvas, logicalHeight, Boolean(size)), children: [homeStatusBar && contentUp && SP_JSX.jsx(GameStatusBar, { hidden: sheetUp }), homeTopBar !== false && contentUp && SP_JSX.jsx(HomeTopBar, { hidden: sheetUp, barRef: topBarRef, onDown: (evt) => {
+    return (SP_JSX.jsxs("div", { ref: rootRef, className: `gh-root${departedAt !== null ? ' gh-departed' : ''}${back ? ' gh-back' : ''}${heroFit === 'fit' ? ' gh-fit' : ''}${homeRowStyle === 'ps5' ? ' gh-ps5' : ''}${playButtonStyle !== 'colored' ? ' gh-play-glass' : ''}`, onPointerDown: onRootPointerDown, onPointerUp: onRootPointerUp, onPointerCancel: onRootPointerCancel, onWheel: onRootWheel, style: { '--glance-accent': accent, '--glance-accent-text': legibleAccent(accent), '--gh-dim': sheetUp ? DIM_SHEET : DIM_REST, '--gh-side': `${side}px`, '--gh-row': `${rowInset(side, tv)}px`, '--gh-pill': `${pillInset(tv)}px`, '--gh-bottom': `${legend}px`, '--gh-shift': `${stack.shift}px`, '--gh-raise': `${FEED_SHEET.raise + raiseDelta}px`, ...giveWayVars(give) }, children: [SP_JSX.jsx("style", { children: css }), enterOff && SP_JSX.jsx("style", { children: enterOff }), SP_JSX.jsx(HeroBackground, { appId: resolved ? shownGame?.appId ?? null : null, detailsVersion: data.detailsVersion, neighbours: heroNeighbours }), SP_JSX.jsx("div", { className: "gh-hero-open" }), SP_JSX.jsx("div", { className: "gh-scrim gh-scrim-dim" }), SP_JSX.jsx("div", { className: "gh-scrim gh-scrim-page" }), SP_JSX.jsxs("div", { className: "gh-canvas", style: canvasStyle(canvas, logicalHeight, Boolean(size)), children: [homeStatusBar && contentUp && homeTopBar === false && SP_JSX.jsx(GameStatusBar, { hidden: sheetUp }), homeTopBar !== false && contentUp && SP_JSX.jsx(HomeTopBar, { hidden: sheetUp, barRef: topBarRef, onDown: (evt) => {
                                 const button = Number(evt?.detail?.button);
                                 if (button !== 10)
                                     return;
