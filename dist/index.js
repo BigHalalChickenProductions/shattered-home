@@ -12193,7 +12193,7 @@ function controller() {
             // Our status bar lives outside Home's root; its copy also keeps Steam's top bar hidden until the page's own takes over.
             // Steam's footer is one element over every page: the copy would cover it, so it carries a copy of it too.
             const footer = steamFooter();
-            const extras = [...doc.querySelectorAll('.gg-status-host'), ...(footer ? [...doc.querySelectorAll(footer)] : [])];
+            const extras = [...doc.querySelectorAll('.gg-status-host:not(.gh-status-home)'), ...(footer ? [...doc.querySelectorAll(footer)] : [])];
             // With our status bar off, Steam's own top bar is what Home shows at the top: the copy carries it, pinned where it is.
             // (Never SharedJSContext's window for the width: it is 1x1.) A failure here means no bar copy, never no bridge.
             try {
@@ -22660,6 +22660,41 @@ function GameToastHidesBar() {
     }, [doc]);
     return SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx("span", { ref: marker, style: { display: 'none' } }), toast && SP_JSX.jsx("style", { children: '.gg-status-host { visibility: hidden !important; }' })] });
 }
+/**
+ * In a game, Steam's window only shows over it for a moment (a notification, the volume, an achievement) unless you open it
+ * (the STEAM button, which gives it focus). The status bar stays hidden whenever a game runs and Steam's window has no
+ * focus, so no pop-up of any kind brings it with it.
+ */
+function GameBackgroundHidesBar() {
+    const [doc, setDoc] = SP_REACT.useState(null);
+    const marker = SP_REACT.useCallback((el) => { if (el) setDoc(el.ownerDocument); }, []);
+    const [hide, setHide] = SP_REACT.useState(false);
+    SP_REACT.useEffect(() => {
+        if (!doc)
+            return;
+        const win = doc.defaultView;
+        const read = () => {
+            let next = false;
+            try {
+                next = steamGameRunning() && !doc.hasFocus();
+            }
+            catch {
+                next = false;
+            }
+            setHide(next);
+        };
+        read();
+        const timer = setInterval(read, 250);
+        win?.addEventListener('focus', read);
+        win?.addEventListener('blur', read);
+        return () => {
+            clearInterval(timer);
+            win?.removeEventListener('focus', read);
+            win?.removeEventListener('blur', read);
+        };
+    }, [doc]);
+    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx("span", { ref: marker, style: { display: 'none' } }), hide && SP_JSX.jsx("style", { children: '.gg-status-host { visibility: hidden !important; }' })] });
+}
 function SteamWideBars() {
     const { homeStatusBar, volumeSlider, hideFooter, cloudButton } = useSettings();
     const viewing = SP_REACT.useSyncExternalStore(fullScreenView.subscribe, fullScreenView.get);
@@ -22674,7 +22709,7 @@ function SteamWideBars() {
             cloudRow = null;
         }
     }
-    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [footer && SP_JSX.jsx("style", { children: `${footer} { display: none !important; }` }), cloudRow && SP_JSX.jsx("style", { children: `${cloudRow} { display: none !important; }` }), (viewing || launching) && SP_JSX.jsx("style", { children: '.gg-status-host { visibility: hidden !important; }' }), homeStatusBar && SP_JSX.jsx(GameStatusBar, { global: true }), volumeSlider !== false && SP_JSX.jsx(VolumeFlash, {}), SP_JSX.jsx(InGameVolumeHidesBar, {}), SP_JSX.jsx(AchievementToast, {}), SP_JSX.jsx(GameToastHidesBar, {}), SP_JSX.jsx(HapticsOnNavigation, {})] });
+    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [footer && SP_JSX.jsx("style", { children: `${footer} { display: none !important; }` }), cloudRow && SP_JSX.jsx("style", { children: `${cloudRow} { display: none !important; }` }), (viewing || launching) && SP_JSX.jsx("style", { children: '.gg-status-host { visibility: hidden !important; }' }), homeStatusBar && SP_JSX.jsx(GameStatusBar, { global: true }), volumeSlider !== false && SP_JSX.jsx(VolumeFlash, {}), SP_JSX.jsx(InGameVolumeHidesBar, {}), SP_JSX.jsx(AchievementToast, {}), SP_JSX.jsx(GameToastHidesBar, {}), SP_JSX.jsx(GameBackgroundHidesBar, {}), SP_JSX.jsx(HapticsOnNavigation, {})] });
 }
 // ---- Shattered Home: Apps (a page in Steam's main menu showing one Steam collection as a square grid) ----
 const APPS_ROUTE = '/shattered-home/apps';
