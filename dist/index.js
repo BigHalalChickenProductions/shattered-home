@@ -8026,6 +8026,12 @@ function statusRules() {
         // Your avatar in the pill (#9): a circle, ringed in your status colour (set inline), the pill grows to fit it.
         rule('.gh-status-avatar', 'flex: 0 0 auto; width: 26px; height: 26px; box-sizing: border-box; border: 2px solid var(--gh-avatar-ring, #fff); border-radius: 50%; background-size: cover; background-position: center'),
         rule('.gh-status-low', `color: ${CLOUD_COLOURS.bad}`),
+        // Every item is a button (a tap opens it; on Home the controller reaches them from the top row, past the volume).
+        rule('.gh-status:not(.gh-status-away) .gh-status-btn', 'pointer-events: auto; cursor: pointer; transition: background 120ms ease, color 120ms ease, box-shadow 120ms ease'),
+        rule('.gh-status-group', 'display: inline-flex; align-items: center; gap: 14px'),
+        rule(':is(.gh-status-item, .gh-status-group).gh-status-focus', 'background: #fff; color: #10141a; border-radius: 999px; margin: -4px -8px; padding: 4px 8px'),
+        rule(':is(.gh-status-item, .gh-status-group).gh-status-focus svg', 'filter: none'),
+        rule(':is(.gh-status-avatar, .gh-status-dot).gh-status-focus', 'box-shadow: 0 0 0 2px #10141a, 0 0 0 4px #fff'),
         rule('.gh-status-offline svg', 'opacity: .6'),
     ];
 }
@@ -11801,6 +11807,10 @@ function findTopBar(doc, viewportWidth) {
 }
 function findTopBarNow(doc, viewportWidth) {
     try {
+        // Already hidden by us (its contents gone, so it has no size to recognise it by): still the bar.
+        const held = doc.querySelector(`[${COVERED}], [data-sh-bar-gone]`);
+        if (held && held.isConnected)
+            return held;
         let el = doc.querySelector('[class*="avatarHolder"]');
         while (el) {
             if (isTopBarRect(el.getBoundingClientRect(), viewportWidth))
@@ -11918,8 +11928,16 @@ function coverBar(doc, bar) {
         if (el !== bar)
             el.removeAttribute(COVERED);
     });
-    if (bar && !bar.hasAttribute(COVERED))
+    if (bar && !bar.hasAttribute(COVERED)) {
+        // Its height is kept (its contents go, so nothing in it can take the controller's focus; the page must not move up).
+        try {
+            const h = bar.getBoundingClientRect().height;
+            if (h > 0)
+                bar.style.setProperty('--gg-bar-h', `${h}px`);
+        }
+        catch { /* height unknown: the box may shrink */ }
         bar.setAttribute(COVERED, '');
+    }
 }
 /**
  * The open transition to Steam's own page gives Steam's top bar back and keeps it back: no holder covers it again until a
@@ -11939,7 +11957,8 @@ function clearSteamBarCover(doc) {
     }
 }
 /** The rule the marker triggers; shipped with the status bar so it holds on every page it is drawn on. */
-const COVER_CSS = `[${COVERED}] { opacity: 0 !important; transition: none !important; pointer-events: none !important; }`;
+const COVER_CSS = `[${COVERED}] { opacity: 0 !important; transition: none !important; pointer-events: none !important; min-height: var(--gg-bar-h, 0px) !important; }
+[${COVERED}] > * { display: none !important; }`;
 
 /** Opens a game's page directly, without the transition (Play pill fallbacks, Steam call fallbacks). */
 function openPage(appId) {
@@ -13273,6 +13292,74 @@ function useSelfPersona() {
     }, []);
     return self;
 }
+/**
+ * The status bar's buttons: what each opens. Downloads, network and controller settings; the battery and clock open Quick
+ * Access (settings, notifications), your avatar / status dot its Friends tab. Each is guarded.
+ */
+const QAM_TAB = { notifications: 0, friends: 3, settings: 4 };
+function openQuickAccess(tab) {
+    const enumTab = DFL.QuickAccessTab ? { notifications: DFL.QuickAccessTab.Notifications, friends: DFL.QuickAccessTab.Friends, settings: DFL.QuickAccessTab.Settings }[tab] : undefined;
+    try {
+        DFL.Navigation.OpenQuickAccessMenu(enumTab ?? QAM_TAB[tab]);
+    }
+    catch (error) {
+        console.warn(`${LOG_PREFIX} status bar: could not open Quick Access`, error);
+    }
+}
+function statusNavigate(route) {
+    try {
+        DFL.Navigation.Navigate(route);
+    }
+    catch (error) {
+        console.warn(`${LOG_PREFIX} status bar: could not open ${route}`, error);
+    }
+}
+const STATUS_ACTIONS = {
+    download: () => statusNavigate('/downloads'),
+    connection: () => statusNavigate('/settings/internet'),
+    controllers: () => statusNavigate('/settings/controller'),
+    battery: () => openQuickAccess('settings'),
+    clock: () => openQuickAccess('notifications'),
+    profile: () => openQuickAccess('friends'),
+};
+const STATUS_LABELS = { download: 'Downloads', connection: 'Internet settings', controllers: 'Controller settings', battery: 'Quick settings', clock: 'Notifications', profile: 'Friends' };
+/** Which status button the controller is on (Home's top row reaches them) and which ones the bar shows now, in order. */
+const statusNav = (() => {
+    let focus = null;
+    let items = [];
+    const listeners = new Set();
+    const emit = () => { for (const l of listeners)
+        l(); };
+    return {
+        focus: () => focus,
+        items: () => items,
+        setFocus(key) {
+            if (focus !== key) {
+                focus = key;
+                emit();
+            }
+        },
+        setItems(next) {
+            if (next.join() !== items.join()) {
+                items = next;
+                emit();
+            }
+        },
+        subscribe(l) {
+            listeners.add(l);
+            return () => listeners.delete(l);
+        },
+    };
+})();
+let statusPressAt = 0;
+/** One press per 500 ms, however many of click, tap and A report it. */
+function pressStatus(key) {
+    const now = Date.now();
+    if (now - statusPressAt < 500)
+        return;
+    statusPressAt = now;
+    STATUS_ACTIONS[key]?.();
+}
 /** The running transfer's percent (a primitive, so React sees a change only when it moves), or null (#8). */
 const downloadPercent = () => downloadStatus(activeDownload());
 /** A download arrow, as Steam's own bar draws its download item. */
@@ -13322,7 +13409,20 @@ function StatusBar({ away: topBarFocus, scale }) {
     useHideSteamBar(doc, away);
     const place = statusPlacement(scale);
     const style = { '--gh-status-right': `${place.right}px`, '--gh-status-cy': `${place.centreY}px`, '--gh-status-gap': `${place.gap}px`, '--gh-status-k': String(statusScale(scale)) };
-    return (SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx("span", { ref: marker, style: { display: 'none' } }), SP_JSX.jsx("style", { children: COVER_CSS }), SP_JSX.jsxs("div", { className: `gh-status${away ? ' gh-status-away' : ''}`, "aria-hidden": away, style: style, children: [SP_JSX.jsxs("div", { className: "gh-status-pill", children: [statusDownloads !== false && percent !== null && (SP_JSX.jsxs("span", { className: "gh-status-item gh-status-download", "aria-label": `${tr('download')} ${percent}%`, children: [SP_JSX.jsx(DownloadIcon, {}), percent, "%"] })), conn && (SP_JSX.jsx("span", { className: `gh-status-item gh-status-${connection}`, "aria-label": conn.label(), children: SP_JSX.jsx(conn.icon, {}) })), statusControllers !== false && SP_JSX.jsx(ControllerItems, { controllers: controllers }), battery && (SP_JSX.jsxs("span", { className: `gh-status-item${battery.low ? ' gh-status-low' : ''}`, "aria-label": `${tr('battery', [battery.percent])}${battery.charging ? `, ${tr('charging').toLowerCase()}` : ''}`, children: [SP_JSX.jsx(BatteryIcon, { battery: battery }), statusBatteryPercent !== false && `${battery.percent}%`] })), SP_JSX.jsx("span", { className: "gh-status-item", children: clock }), avatar && dot && (SP_JSX.jsx("span", { className: "gh-status-avatar", role: "img", "aria-label": DOT_LABEL[dot](), style: { backgroundImage: `url(${avatar.url})`, '--gh-avatar-ring': avatar.ring } }))] }), dot && !avatar && SP_JSX.jsx("span", { className: `gh-status-dot gh-status-dot-${dot}`, role: "img", "aria-label": DOT_LABEL[dot]() })] })] }));
+    const focusKey = SP_REACT.useSyncExternalStore(statusNav.subscribe, statusNav.focus, statusNav.focus);
+    const showDownload = statusDownloads !== false && percent !== null;
+    const showControllers = statusControllers !== false && controllerItems(controllers).shown.length > 0;
+    const keys = [showDownload && 'download', conn && 'connection', showControllers && 'controllers', battery && 'battery', 'clock', dot && 'profile'].filter(Boolean);
+    SP_REACT.useEffect(() => { statusNav.setItems(keys); });
+    const btn = (key, className, label, children, extra = {}) => SP_JSX.jsx("span", { className: `${className} gh-status-btn${focusKey === key ? ' gh-status-focus' : ''}`, "data-sk": key, role: "button", "aria-label": label, title: STATUS_LABELS[key], onClick: (e) => { e.stopPropagation?.(); pressStatus(key); }, ...extra, children });
+    return (SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx("span", { ref: marker, style: { display: 'none' } }), SP_JSX.jsx("style", { children: COVER_CSS }), SP_JSX.jsxs("div", { className: `gh-status${away ? ' gh-status-away' : ''}`, "aria-hidden": away, style: style, children: [SP_JSX.jsxs("div", { className: "gh-status-pill", children: [
+                    showDownload && btn('download', 'gh-status-item gh-status-download', `${tr('download')} ${percent}%`, [SP_JSX.jsx(DownloadIcon, {}, "i"), percent, "%"]),
+                    conn && btn('connection', `gh-status-item gh-status-${connection}`, conn.label(), SP_JSX.jsx(conn.icon, {})),
+                    showControllers && btn('controllers', 'gh-status-group', 'Controllers', SP_JSX.jsx(ControllerItems, { controllers: controllers })),
+                    battery && btn('battery', `gh-status-item${battery.low ? ' gh-status-low' : ''}`, `${tr('battery', [battery.percent])}${battery.charging ? `, ${tr('charging').toLowerCase()}` : ''}`, [SP_JSX.jsx(BatteryIcon, { battery: battery }, "i"), statusBatteryPercent !== false && `${battery.percent}%`]),
+                    btn('clock', 'gh-status-item', clock, clock),
+                    avatar && dot && btn('profile', 'gh-status-avatar', DOT_LABEL[dot](), null, { style: { backgroundImage: `url(${avatar.url})`, '--gh-avatar-ring': avatar.ring } }),
+                ] }), dot && !avatar && btn('profile', `gh-status-dot gh-status-dot-${dot}`, DOT_LABEL[dot](), null)] })] }));
 }
 
 /**
@@ -20606,7 +20706,7 @@ function useVolumePopinClass(doc) {
     }, [doc]);
     return cls;
 }
-function HomeVolume({ onLeft, onDown, volRef }) {
+function HomeVolume({ onLeft, onRight, onDown, volRef }) {
     const { volume, set } = useSteamVolume(true);
     const [held, setHeld] = SP_REACT.useState(false);
     const [focused, setFocused] = SP_REACT.useState(false);
@@ -20648,6 +20748,8 @@ function HomeVolume({ onLeft, onDown, volRef }) {
                     set(volume + (button === 12 ? 0.05 : -0.05));
                 else if (button === 11)
                     onLeft?.();
+                else
+                    onRight?.();
                 return;
             }
             if (button === 9) {
@@ -20669,6 +20771,7 @@ function HomeVolume({ onLeft, onDown, volRef }) {
             ] }) });
 }
 const TOPBAR_CSS = `
+.gh-status-standin { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
 .gh-topbar { position: absolute; left: ${STATUS_BAR.right}px; top: ${STATUS_BAR.centreY - SOURCE_PILL.height / 2}px; height: ${SOURCE_PILL.height}px;
   display: flex; align-items: center; gap: 2px; padding: 0 3px; border-radius: 999px; border: 1px solid; pointer-events: auto;
   ${sourcePillLook(px$3)} padding: 0 3px; color: rgba(255,255,255,.9); transition: opacity 200ms ease; }
@@ -20701,6 +20804,48 @@ const TOPBAR_CSS = `
  * Drawn on Home's canvas scale in a body portal, like the status bar; its buttons are in Steam's focus tree (Up from the
  * games, Down back to them).
  */
+/**
+ * Home's top row goes on past the volume slider into the status bar: one invisible stand-in per status button (the bar
+ * itself is drawn outside Home's page, where the controller cannot reach), the real button lit while its stand-in has
+ * focus. A opens it; Left/Right move along, Left past the first goes back to `onLeft`.
+ */
+function StatusStandIns({ onLeft, onDown, firstRef }) {
+    const items = SP_REACT.useSyncExternalStore(statusNav.subscribe, statusNav.items, statusNav.items);
+    const refs = SP_REACT.useRef([]);
+    SP_REACT.useEffect(() => () => statusNav.setFocus(null), []);
+    return SP_JSX.jsx(SP_JSX.Fragment, { children: items.map((key, i) => SP_JSX.jsx(DFL.Focusable, { className: "gh-status-standin", noFocusRing: true, focusClassName: "gh-status-standin-focus", "aria-label": STATUS_LABELS[key], ref: (el) => { refs.current[i] = el; if (i === 0 && firstRef) firstRef.current = el; },
+            onFocus: () => statusNav.setFocus(key), onBlur: () => { if (statusNav.focus() === key) statusNav.setFocus(null); },
+            onActivate: () => pressStatus(key),
+            onButtonDown: (evt) => {
+                const button = Number(evt?.detail?.button);
+                const stop = () => { evt.preventDefault?.(); evt.stopPropagation?.(); };
+                if (button === 1) {
+                    stop();
+                    if (!evt?.detail?.is_repeat)
+                        pressStatus(key);
+                    return;
+                }
+                if (button === 11 || button === 12) {
+                    stop();
+                    if (button === 11 && i === 0)
+                        onLeft?.();
+                    else {
+                        const next = refs.current[Math.max(0, Math.min(items.length - 1, i + (button === 12 ? 1 : -1)))];
+                        if (next)
+                            focusElement(next, 'the status bar');
+                    }
+                    return;
+                }
+                if (button === 9) {
+                    stop();
+                    return;
+                }
+                if (button === 10) {
+                    stop();
+                    onDown?.(evt);
+                }
+            } }, key)) });
+}
 function HomeTopBar({ hidden, barRef, onDown }) {
     const [doc, setDoc] = SP_REACT.useState(null);
     const marker = SP_REACT.useCallback((el) => {
@@ -20732,7 +20877,13 @@ function HomeTopBar({ hidden, barRef, onDown }) {
     const chipEl = (key, label, icon, onPress, extra) => (actions.current[key] = onPress, SP_JSX.jsx(DFL.Focusable, { className: "gh-top-chip", "data-chip": key, focusClassName: "gh-top-focus", noFocusRing: true, onActivate: onPress, onClick: onPress, onPointerUp: (e) => { e.stopPropagation?.(); onPress(); }, onOKActionDescription: label, children: SP_JSX.jsxs(SP_JSX.Fragment, { children: [icon, extra ?? (settings.get().pillLabels === false && key !== 'weather' ? null : SP_JSX.jsx("span", { children: label }))] }) }, key));
     const kind = weather ? weatherKind(weather.code, weather.day) : null;
     const volRef = SP_REACT.useRef(null);
+    const statusRef = SP_REACT.useRef(null);
     const pillFlags = useSettings();
+    const toLastChip = () => {
+        const chips = [...(barRef.current?.querySelectorAll?.('.gh-top-chip') ?? [])];
+        if (chips.length)
+            focusElement(chips[chips.length - 1], 'the top bar');
+    };
     const popin = useVolumePopinClass(doc);
     return SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx("span", { ref: marker, style: { display: 'none' } }), doc &&
                 // Drawn inside Home's own canvas (already at Home's scale), not in a body portal: with the controller's focus on
@@ -20762,6 +20913,10 @@ function HomeTopBar({ hidden, barRef, onDown }) {
                                         focusElement(volRef.current, 'the volume slider');
                                         return;
                                     }
+                                    if (button === 12 && at === chips.length - 1 && statusRef.current) { // no slider: the status bar
+                                        focusElement(statusRef.current, 'the status bar');
+                                        return;
+                                    }
                                     if (next && next !== chips[at])
                                         focusElement(next, 'the top bar');
                                     return;
@@ -20778,11 +20933,8 @@ function HomeTopBar({ hidden, barRef, onDown }) {
                                 null,
                                 weather && pillFlags.weatherPage !== false && pillFlags.weatherPill !== false && chip('weather', `${weather.temp}\u00b0`, SP_JSX.jsx(WeatherIcon, { kind: kind.kind, mono: true }), () => { try { DFL.Navigation.Navigate(WEATHER_ROUTE); } catch (error) { console.warn(`${LOG_PREFIX} Home: weather page`, error); } }, SP_JSX.jsx("span", { className: "gh-top-temp", children: `${weather.temp}\u00b0` })),
                             ] }),
-                        pillFlags.volumeSlider !== false && SP_JSX.jsx(HomeVolume, { volRef, onDown, onLeft: () => {
-                                const chips = [...(barRef.current?.querySelectorAll?.('.gh-top-chip') ?? [])];
-                                if (chips.length)
-                                    focusElement(chips[chips.length - 1], 'the top bar');
-                            } }),
+                        pillFlags.volumeSlider !== false && SP_JSX.jsx(HomeVolume, { volRef, onDown, onLeft: toLastChip, onRight: () => { if (statusRef.current) focusElement(statusRef.current, 'the status bar'); } }),
+                        SP_JSX.jsx(StatusStandIns, { firstRef: statusRef, onDown, onLeft: () => { if (pillFlags.volumeSlider !== false && volRef.current) focusElement(volRef.current, 'the volume slider'); else toLastChip(); } }),
                     ] })] });
 }
 function SpotlightHome() {
