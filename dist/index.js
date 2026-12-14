@@ -18,6 +18,34 @@ const KIND_BY_STATUS = {
     23: 'queued', // DownloadQueued
 };
 /** A percent kept to 0..100 and rounded; null when it is not a number. */
+/**
+ * `fn` at most once per `ms`: the first call runs at once (nothing waits for a quiet page), later ones within the window
+ * fold into one trailing run. For watchers of busy things (Steam redraws its download bars and text many times a second,
+ * and every redraw woke them). `cancel()` drops a pending run.
+ */
+function coalesced(fn, ms) {
+    let last = -Infinity;
+    let timer = 0;
+    const run = () => {
+        timer = 0;
+        last = Date.now();
+        fn();
+    };
+    const call = () => {
+        if (timer)
+            return;
+        const wait = last + ms - Date.now();
+        if (wait <= 0)
+            run();
+        else
+            timer = setTimeout(run, wait);
+    };
+    call.cancel = () => {
+        clearTimeout(timer);
+        timer = 0;
+    };
+    return call;
+}
 function clampPercent(value) {
     const n = typeof value === 'number' ? value : Number.NaN;
     if (!Number.isFinite(n))
@@ -11718,7 +11746,20 @@ function isTopBarRect(rect, viewportWidth) {
  * Steam's top bar element, found from your avatar's holder (its classes are hashed, `avatarHolder` is the readable
  * one) and up to the strip across the screen; null when not found. Never throws.
  */
+/** The bar last found per document, reused for 2 s while it is still on the page (each find reads layout up the tree). */
+const topBarCache = new WeakMap();
 function findTopBar(doc, viewportWidth) {
+    const cached = topBarCache.get(doc);
+    if (cached && cached.el.isConnected && cached.width === viewportWidth && Date.now() - cached.at < 2000)
+        return cached.el;
+    const found = findTopBarNow(doc, viewportWidth);
+    if (found)
+        topBarCache.set(doc, { el: found, width: viewportWidth, at: Date.now() });
+    else
+        topBarCache.delete(doc);
+    return found;
+}
+function findTopBarNow(doc, viewportWidth) {
     try {
         let el = doc.querySelector('[class*="avatarHolder"]');
         while (el) {
@@ -11774,7 +11815,16 @@ function useHideSteamBar(doc, away) {
         // A mutation observer runs before the next paint, so Steam's bar is covered as its route change draws it (the
         // timer alone can let it show for a frame behind ours, which flickered on the game page's entry).
         const win = doc.defaultView;
-        const observer = win && win.MutationObserver ? new win.MutationObserver(update) : null;
+        // Nodes added (a route drawing its bar) cover at once; class/style churn (progress bars, focus) at most every 150 ms.
+        const churn = coalesced(update, 150);
+        const observer = win && win.MutationObserver ? new win.MutationObserver((records) => {
+            if (records.some((r) => r.type === 'childList' && r.addedNodes.length > 0)) {
+                churn.cancel();
+                update();
+            }
+            else
+                churn();
+        }) : null;
         observer?.observe(doc.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style'] });
         // Quick at first so the bar is hidden as the page opens, then once a second (Steam may re-render its bar).
         let ticks = 0;
@@ -11787,6 +11837,7 @@ function useHideSteamBar(doc, away) {
         }, QUICK_MS);
         return () => {
             observer?.disconnect();
+            churn.cancel();
             clearInterval(timer);
             // Only the last bar to go gives Steam's back: Steam keeps Home mounted through its exit animation, well after
             // the game page's bar took the cover over (its clearing showed Steam's bar for a frame). While an open is
@@ -14639,7 +14690,8 @@ function GameSourcePill({ label, doc, appId, active, children }) {
             setButton((old) => old === next ? old : next);
         };
         update();
-        const observer = new MutationObserver(update);
+        const later = coalesced(update, 200);
+        const observer = new MutationObserver(later);
         observer.observe(doc.body, { childList: true, subtree: true });
         const restore = (event) => {
             if (anchor.current && event.target?.closest?.('.gg-native-store-switcher'))
@@ -14648,6 +14700,7 @@ function GameSourcePill({ label, doc, appId, active, children }) {
         doc.addEventListener('focusin', restore, true);
         return () => {
             observer.disconnect();
+            later.cancel();
             doc.removeEventListener('focusin', restore, true);
             for (const [wrapper, style] of marked) {
                 wrapper.classList.remove('gg-native-store-switcher');
@@ -14744,10 +14797,12 @@ function subscribeLibraryUpdates(update, register) {
     const state = shared[UPDATES] ?? (shared[UPDATES] = { listeners: new Set(), registered: false });
     state.listeners.add(update);
     if (register && !state.registered) {
+        // Steam sends overview changes many times a second while downloading: listeners hear at most one per 500 ms.
+        const dispatch = coalesced(() => { for (const listener of state.listeners)
+            listener(); }, 500);
         const registration = register(() => {
             // Steam's own handler finishes applying the new overview before we read its owner.
-            void Promise.resolve().then(() => { for (const listener of state.listeners)
-                listener(); });
+            void Promise.resolve().then(dispatch);
         });
         state.registered = true;
         if (registration)
@@ -14825,7 +14880,14 @@ function useFamilyCopies(appId, active = true) {
             catch { /* A missing family service leaves the borrowed-only label available. */ }
         };
         void update();
-        const stop = subscribeLibraryUpdates(() => { void update(true); }, steam?.Apps?.RegisterForAppOverviewChanges?.bind(steam.Apps));
+        // App overviews change many times a second while anything downloads: ask the family service again at most once a minute.
+        let asked = Date.now();
+        const stop = subscribeLibraryUpdates(() => {
+            const refresh = Date.now() - asked > 60000;
+            if (refresh)
+                asked = Date.now();
+            void update(refresh);
+        }, steam?.Apps?.RegisterForAppOverviewChanges?.bind(steam.Apps));
         return () => { alive = false; stop(); };
     }, [appId, active]);
     // Read this game's cache, never the previous selection's state. Labels remain live/localized.
@@ -14859,11 +14921,12 @@ function LibraryPill({ doc, appId }) {
             setState((old) => old.label === next.label && old.link === next.link ? old : next);
         };
         update();
+        const later = coalesced(update, 300);
         const apps = globalThis.SteamClient?.Apps;
-        const stopUpdates = subscribeLibraryUpdates(update, apps?.RegisterForAppOverviewChanges?.bind(apps));
-        const observer = new MutationObserver(update);
+        const stopUpdates = subscribeLibraryUpdates(later, apps?.RegisterForAppOverviewChanges?.bind(apps));
+        const observer = new MutationObserver(later);
         observer.observe(doc.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['aria-disabled'] });
-        return () => { observer.disconnect(); stopUpdates(); };
+        return () => { observer.disconnect(); stopUpdates(); later.cancel(); };
     }, [doc, appId]);
     const label = copies.label ?? state.label;
     if (!label)
@@ -15148,9 +15211,10 @@ function GameMetadata({ doc, eyebrow }) {
         update();
         // Observe Steam's action row, not our mirrored text. Fallback covers a row mounted after our marker.
         const target = selectors.container ? doc.querySelector(selectors.container) ?? doc.body : doc.body;
-        const observer = new MutationObserver(update);
+        const later = coalesced(update, 250);
+        const observer = new MutationObserver(later);
         observer.observe(target, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'src', 'alt'] });
-        return () => observer.disconnect();
+        return () => { observer.disconnect(); later.cancel(); };
     }, [doc]);
     if (!eyebrow && !message)
         return null;
