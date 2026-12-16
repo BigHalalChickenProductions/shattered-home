@@ -8265,7 +8265,7 @@ function homeCss(cardScale = CARD_SCALE_HANDHELD) {
         rule(`${HOVER} .gh-sheet-toggle:hover`, 'color: #fff'),
         rule('.gh-page-up .gh-sheet-toggle', `transform: translate(-50%, ${Math.round((FEED_SHEET.tabsTop + (FEED_SHEET.tabHeight - SHEET_TOGGLE.h) / 2 - (geo.top - SHEET_TOGGLE.lift)) * 100) / 100}px) rotate(180deg)`),
         rule('.gh-root[data-gh-opening] .gh-sheet-toggle', 'opacity: 0'),
-        rule('.gh-root.gh-departed :is(.gh-topbar-host, .gh-players)', 'opacity: 0 !important; visibility: hidden !important; transition: none !important; animation: none !important'),
+        rule('.gh-root[data-gh-departed] :is(.gh-topbar-host, .gh-players)', 'opacity: 0 !important; visibility: hidden !important; transition: none !important; animation: none !important'),
         rule('.gh-root[data-gh-opening] .gh-recents', 'pointer-events: none'),
         rule('.gh-recents-track', `position: absolute; inset: 0; transition: transform ${SLIDE}`),
         rule('.gh-recents-drag .gh-recents-track', 'transition: none'),
@@ -10374,25 +10374,53 @@ function markLeaving(now = Date.now()) {
  */
 const homeDeparture = (() => {
     let at = null;
-    const listeners = new Set();
-    const emit = () => { for (const l of listeners)
-        l(); };
+    let watch = 0;
+    const roots = () => [...(globalThis.document?.querySelectorAll?.('.gh-root[data-gh-departed]') ?? [])];
+    const clear = () => {
+        at = null;
+        clearInterval(watch);
+        watch = 0;
+        for (const root of roots())
+            root.removeAttribute('data-gh-departed');
+    };
+    // Home is back: Steam's route is Home's again after the open settled, or focus lands in Home well after the press.
+    const check = () => {
+        if (at === null || Date.now() - at < 2500)
+            return;
+        for (const root of roots()) {
+            if (onHomeRoute(root.ownerDocument) && root.getClientRects().length > 0) {
+                clear();
+                return;
+            }
+        }
+        if (roots().length === 0)
+            clear();
+    };
+    const onFocus = (event) => {
+        if (at !== null && Date.now() - at > 2500 && event.target?.closest?.('.gh-root[data-gh-departed]'))
+            clear();
+    };
+    try {
+        globalThis.document?.addEventListener?.('focusin', onFocus, true);
+    }
+    catch { /* no focus fallback */ }
     return {
         get: () => at,
         set(now = Date.now()) {
             at = now;
-            emit();
+            // An attribute set by hand, a moment after the press: no re-render of Home while the open runs (a class
+            // change would have React rewrite the class list mid-animation), and the open's copy of Home, taken at the
+            // press, keeps its pill to fade out with it.
+            setTimeout(() => {
+                if (at !== now)
+                    return;
+                for (const root of globalThis.document?.querySelectorAll?.('.gh-root:not([data-gh-copy])') ?? [])
+                    root.setAttribute('data-gh-departed', '');
+            }, 60);
+            clearInterval(watch);
+            watch = setInterval(check, 300);
         },
-        clear() {
-            if (at === null)
-                return;
-            at = null;
-            emit();
-        },
-        subscribe(l) {
-            listeners.add(l);
-            return () => listeners.delete(l);
-        },
+        clear,
     };
 })();
 /** Whether `doc`'s window shows Steam's Home route now (Steam's window urls end in the route: .../routes/library/home). */
@@ -10968,6 +10996,9 @@ function mountOpenBridge(root, css = '', extras = [], drop = [], settle, live = 
         box.appendChild(style);
     }
     const copy = root.cloneNode(true);
+    copy.setAttribute('data-gh-copy', '');
+    // Home's left-for-a-page mark is the live Home's: the copy fades its own pill out as before.
+    copy.removeAttribute('data-gh-departed');
     // Shattered Home: a live copy (made at the press) keeps animating; it is frozen (gh-bridge) only as it settles.
     if (!live)
         copy.classList.add('gh-bridge');
@@ -20961,28 +20992,6 @@ function SpotlightHome() {
     // a cold start. It is applied as soon as the recents are known and before the content mounts, so Home never shows
     // the first game and then jumps. `restoring` also keeps the Play pill from claiming focus while it runs.
     const [restore] = SP_REACT.useState(takeRestore);
-    const departedAt = SP_REACT.useSyncExternalStore(homeDeparture.subscribe, homeDeparture.get);
-    // A new Home is a shown Home; a kept one is shown again once Steam's route is Home's again (B back) after the open has
-    // settled, or focus lands in it well after the press.
-    SP_REACT.useEffect(() => { homeDeparture.clear(); }, []);
-    SP_REACT.useEffect(() => {
-        if (departedAt === null)
-            return undefined;
-        const doc = rootRef.current?.ownerDocument;
-        const timer = setInterval(() => {
-            if (Date.now() - departedAt > 2500 && onHomeRoute(doc) && rootRef.current?.getClientRects().length)
-                homeDeparture.clear();
-        }, 250);
-        const back = (event) => {
-            if (Date.now() - departedAt > 2500 && rootRef.current?.contains(event.target))
-                homeDeparture.clear();
-        };
-        doc?.addEventListener('focusin', back, true);
-        return () => {
-            clearInterval(timer);
-            doc?.removeEventListener('focusin', back, true);
-        };
-    }, [departedAt]);
     // Home is clean: the feed's tabs that are on (What's new, Friends, Recommended; settings feedTabs) are there (Down
     // reaches them) but stay out of sight until focus is in them. With none on Home has no feed.
     const { homeStatusBar, gameLogo, homeRowStyle, playButtonStyle, homeDescription, homeGrayUninstalled, heroFit, feedTabs, homeTopBar } = useSettings();
@@ -21514,7 +21523,7 @@ function SpotlightHome() {
             return undefined;
         return keepSteamFocus(rootRef.current, RETURN_TIMINGS.hold);
     }, [contentUp, restore]);
-    return (SP_JSX.jsxs("div", { ref: rootRef, className: `gh-root${departedAt !== null ? ' gh-departed' : ''}${back ? ' gh-back' : ''}${heroFit === 'fit' ? ' gh-fit' : ''}${homeRowStyle === 'ps5' ? ' gh-ps5' : ''}${playButtonStyle !== 'colored' ? ' gh-play-glass' : ''}`, onPointerDown: onRootPointerDown, onPointerUp: onRootPointerUp, onPointerCancel: onRootPointerCancel, onWheel: onRootWheel, style: { '--glance-accent': accent, '--glance-accent-text': legibleAccent(accent), '--gh-dim': sheetUp ? DIM_SHEET : DIM_REST, '--gh-side': `${side}px`, '--gh-row': `${rowInset(side, tv)}px`, '--gh-pill': `${pillInset(tv)}px`, '--gh-bottom': `${legend}px`, '--gh-shift': `${stack.shift}px`, '--gh-raise': `${FEED_SHEET.raise + raiseDelta}px`, ...giveWayVars(give) }, children: [SP_JSX.jsx("style", { children: css }), enterOff && SP_JSX.jsx("style", { children: enterOff }), SP_JSX.jsx(HeroBackground, { appId: resolved ? shownGame?.appId ?? null : null, detailsVersion: data.detailsVersion, neighbours: heroNeighbours }), SP_JSX.jsx("div", { className: "gh-hero-open" }), SP_JSX.jsx("div", { className: "gh-scrim gh-scrim-dim" }), SP_JSX.jsx("div", { className: "gh-scrim gh-scrim-page" }), SP_JSX.jsxs("div", { className: "gh-canvas", style: canvasStyle(canvas, logicalHeight, Boolean(size)), children: [homeStatusBar && contentUp && homeTopBar === false && SP_JSX.jsx(GameStatusBar, { hidden: sheetUp }), homeTopBar !== false && contentUp && SP_JSX.jsx(HomeTopBar, { hidden: sheetUp, barRef: topBarRef, onDown: (evt) => {
+    return (SP_JSX.jsxs("div", { ref: rootRef, className: `gh-root${back ? ' gh-back' : ''}${heroFit === 'fit' ? ' gh-fit' : ''}${homeRowStyle === 'ps5' ? ' gh-ps5' : ''}${playButtonStyle !== 'colored' ? ' gh-play-glass' : ''}`, onPointerDown: onRootPointerDown, onPointerUp: onRootPointerUp, onPointerCancel: onRootPointerCancel, onWheel: onRootWheel, style: { '--glance-accent': accent, '--glance-accent-text': legibleAccent(accent), '--gh-dim': sheetUp ? DIM_SHEET : DIM_REST, '--gh-side': `${side}px`, '--gh-row': `${rowInset(side, tv)}px`, '--gh-pill': `${pillInset(tv)}px`, '--gh-bottom': `${legend}px`, '--gh-shift': `${stack.shift}px`, '--gh-raise': `${FEED_SHEET.raise + raiseDelta}px`, ...giveWayVars(give) }, children: [SP_JSX.jsx("style", { children: css }), enterOff && SP_JSX.jsx("style", { children: enterOff }), SP_JSX.jsx(HeroBackground, { appId: resolved ? shownGame?.appId ?? null : null, detailsVersion: data.detailsVersion, neighbours: heroNeighbours }), SP_JSX.jsx("div", { className: "gh-hero-open" }), SP_JSX.jsx("div", { className: "gh-scrim gh-scrim-dim" }), SP_JSX.jsx("div", { className: "gh-scrim gh-scrim-page" }), SP_JSX.jsxs("div", { className: "gh-canvas", style: canvasStyle(canvas, logicalHeight, Boolean(size)), children: [homeStatusBar && contentUp && homeTopBar === false && SP_JSX.jsx(GameStatusBar, { hidden: sheetUp }), homeTopBar !== false && contentUp && SP_JSX.jsx(HomeTopBar, { hidden: sheetUp, barRef: topBarRef, onDown: (evt) => {
                                 const button = Number(evt?.detail?.button);
                                 if (button !== 10)
                                     return;
