@@ -3847,6 +3847,8 @@ function createSettingsStore(kv) {
 }
 const settings = createSettingsStore(backendKv);
 function useSettings() {
+    // Steam's classes read from its scripts landing (parsedClassStore) redraws whatever styles with them.
+    SP_REACT.useSyncExternalStore(parsedClassStore.subscribe, parsedClassStore.get);
     return SP_REACT.useSyncExternalStore(settings.subscribe, settings.get);
 }
 
@@ -4711,6 +4713,9 @@ function steamCompatCheck() {
     fn('Family copy chooser', () => nativeCopyDialog());
     fn('Footer on screen', () => (steamFooterSelector(themeClasses()) ? true : findFooterOnScreen(mainDoc())));
     out.unshift({ name: `Decky ${typeof DFL.findVar === 'function' ? 'can' : 'cannot'} search Steam's files (${(DFL.classMap?.length ?? 0)} class maps)`, ok: typeof DFL.findVar === 'function', detail: '' });
+    const parsed = parsedClassStore.get();
+    const groups = Object.keys(PARSED_GROUPS);
+    out.splice(1, 0, { name: parsed ? `Read from Steam's scripts: ${groups.filter((g) => parsed[g]).length} of ${groups.length}` : "Reading Steam's scripts\u2026 check again in a few seconds", ok: !!parsed && groups.every((g) => parsed[g]), detail: parsed ? groups.filter((g) => !parsed[g]).join(', ') : '' });
     return out;
 }
 function SteamCompatCheck() {
@@ -9667,6 +9672,160 @@ function classGroup(all, distinctive = all) {
     }
     return any ? out : undefined;
 }
+/**
+ * Steam's class maps read from its own script files, for the ones Decky's module search can't see since Steam's
+ * December 2026 rebuild (the game page's layout, backdrop, launch screen, family library, page transitions, footer,
+ * pop-up holder, "Play from" menu). Each map is found in the scripts Big Picture has loaded by a key unique to it, read
+ * as the object literal around it (`Key: () => v` or `Key: v` entries, each v a `hash` string in the same file), and
+ * kept in the window's storage per Steam build. Loaded once in the background; `parsedClassStore` tells when it lands.
+ */
+const PARSED_GROUPS = {
+    root: ['AppDetailsRoot', 'AppDetailsContainer', 'ActionButtonAndStatusPanel', 'AppButtons', 'PlaySection', 'ActionRow'],
+    overview: ['BackdropGlass', 'Backdrop'],
+    launch: ['ConfigurationHeader', 'ControlOverviewContainer', 'Container'],
+    shared: ['SharedLibrary', 'Row'],
+    transition: ['TopLevelTransition', 'Enter', 'EnterActive', 'Exit', 'ExitActive'],
+    footer: ['BasicFooter', 'FooterLegend'],
+    toast: ['GamepadToastPlaceholder'],
+    stream: ['StreamingContextMenuItem', 'PlayButtonContainer', 'CheckContainer', 'StreamingTargetLabel'],
+};
+/** The object literal around the `at` index of `text` (the nearest unmatched braces), or null. Pure. */
+function enclosingObject(text, at) {
+    let depth = 0;
+    let start = -1;
+    for (let i = at; i >= 0 && at - i < 200000; i--) {
+        const c = text[i];
+        if (c === '}')
+            depth++;
+        else if (c === '{') {
+            if (depth === 0) {
+                start = i;
+                break;
+            }
+            depth--;
+        }
+    }
+    if (start < 0)
+        return null;
+    depth = 0;
+    for (let i = start; i < text.length && i - start < 400000; i++) {
+        const c = text[i];
+        if (c === '{')
+            depth++;
+        else if (c === '}') {
+            depth--;
+            if (depth === 0)
+                return text.slice(start, i + 1);
+        }
+    }
+    return null;
+}
+/** The class map holding `keys[0]` in one script's `text`: { key: class } for the keys found, or null. Pure. */
+function parseClassGroup(text, keys) {
+    const anchor = keys[0];
+    const re = new RegExp(`[{,\\s"]${anchor}"?\\s*:`, 'g');
+    let m;
+    while ((m = re.exec(text))) {
+        const obj = enclosingObject(text, m.index + 1);
+        if (!obj || obj.length > 60000)
+            continue;
+        const out = {};
+        const pair = /"?([A-Za-z_][\w-]*)"?\s*:\s*(?:\(\)\s*=>\s*)?(`[^`]*`|"[^"]*"|[\w$]+)/g;
+        let p;
+        while ((p = pair.exec(obj))) {
+            const [, key, raw] = p;
+            if (!keys.includes(key) || out[key])
+                continue;
+            let value = null;
+            if (/^[`"]/.test(raw))
+                value = raw.slice(1, -1);
+            else {
+                const def = new RegExp(`(?:^|[,;{(\\s])${raw.replace(/\$/g, '\\$')}\\s*=\\s*[\`"]([^\`"]+)[\`"]`).exec(text);
+                value = def ? def[1] : null;
+            }
+            if (value && /^[\w-]+(\s[\w-]+)*$/.test(value))
+                out[key] = value;
+        }
+        if (out[anchor])
+            return out;
+    }
+    return null;
+}
+const parsedClassStore = (() => {
+    let maps = null;
+    let loading = false;
+    let tried = 0;
+    const listeners = new Set();
+    const storageKey = 'shatteredHome.parsedClasses';
+    const load = async () => {
+        const doc = mainDoc();
+        const win = doc?.defaultView;
+        if (!win)
+            return;
+        const scripts = [...new Set([
+                ...[...doc.querySelectorAll('script[type=module][src]')].map((el) => el.src),
+                ...(win.performance?.getEntriesByType?.('resource') ?? []).map((e) => e.name),
+            ])].filter((u) => /^https:\/\/steamloopback\.host\/[^?]*\.js(\?|$)/.test(u));
+        const build = scripts.find((u) => /\/library\.js/.test(u)) ?? scripts.join('|').length;
+        try {
+            const saved = JSON.parse(win.localStorage?.getItem(storageKey) ?? 'null');
+            if (saved?.build === build && saved.maps && Object.keys(saved.maps).length >= Object.keys(PARSED_GROUPS).length) {
+                maps = saved.maps;
+                return;
+            }
+        }
+        catch { /* read them again */ }
+        const found = { ...(maps ?? {}) };
+        for (const url of scripts) {
+            if (Object.keys(PARSED_GROUPS).every((g) => found[g]))
+                break;
+            let text = '';
+            try {
+                text = await (await fetch(url)).text();
+            }
+            catch {
+                continue;
+            }
+            for (const [group, keys] of Object.entries(PARSED_GROUPS)) {
+                if (found[group] || !text.includes(keys[0]))
+                    continue;
+                const map = parseClassGroup(text, keys);
+                if (map)
+                    found[group] = map;
+            }
+        }
+        maps = found;
+        try {
+            win.localStorage?.setItem(storageKey, JSON.stringify({ build, maps }));
+        }
+        catch { /* not kept */ }
+    };
+    return {
+        get: () => maps,
+        /** Read Steam's scripts in the background (at most once a minute while something is still missing). */
+        ensure() {
+            if (loading || (maps && Object.keys(PARSED_GROUPS).every((g) => maps[g])) || Date.now() - tried < 60000)
+                return;
+            loading = true;
+            tried = Date.now();
+            void load().catch((error) => console.warn(`${LOG_PREFIX} reading Steam's classes failed`, error)).finally(() => {
+                loading = false;
+                classes = null;
+                for (const l of listeners)
+                    l();
+            });
+        },
+        subscribe(l) {
+            listeners.add(l);
+            return () => listeners.delete(l);
+        },
+    };
+})();
+/** A class map read from Steam's scripts (parsedClassStore), starting the read if needed; undefined until it lands. */
+function parsedGroup(group) {
+    parsedClassStore.ensure();
+    return parsedClassStore.get()?.[group] ?? undefined;
+}
 function safeFind(filter) {
     try {
         return (DFL.findClassModule(filter) || undefined);
@@ -9678,19 +9837,19 @@ function safeFind(filter) {
 }
 /** Steam's class maps, looked up once by stable module keys (resolved live on 2026-10-02). */
 function themeClasses() {
-    if (classes && !classes.root && !classes.footer && !classes.transition && Date.now() - (classes.at ?? 0) > 30000)
+    if (classes && (!classes.root || !classes.footer || !classes.transition) && Date.now() - (classes.at ?? 0) > 30000)
         classes = null;
     if (!classes) {
         classes = {
             header: DFL.appDetailsHeaderClasses,
             details: DFL.appDetailsClasses,
             play: DFL.playSectionClasses,
-            root: classGroup(['AppDetailsRoot', 'PlaySection', 'AppDetailsContainer', 'ActionRow', 'AppButtons', 'ActionButtonAndStatusPanel'], ['AppDetailsRoot', 'AppDetailsContainer', 'ActionButtonAndStatusPanel', 'AppButtons']),
-            overview: classGroup(['Backdrop', 'BackdropGlass'], ['BackdropGlass']),
-            launch: classGroup(['Container', 'ConfigurationHeader', 'ControlOverviewContainer'], ['ConfigurationHeader', 'ControlOverviewContainer']),
-            shared: classGroup(['SharedLibrary', 'Row'], ['SharedLibrary']),
-            transition: classGroup(['TopLevelTransition', 'Enter', 'EnterActive', 'Exit', 'ExitActive'], ['TopLevelTransition']),
-            footer: classGroup(['BasicFooter', 'FooterLegend'], ['BasicFooter', 'FooterLegend']),
+            root: classGroup(['AppDetailsRoot', 'PlaySection', 'AppDetailsContainer', 'ActionRow', 'AppButtons', 'ActionButtonAndStatusPanel'], ['AppDetailsRoot', 'AppDetailsContainer', 'ActionButtonAndStatusPanel', 'AppButtons']) ?? parsedGroup('root'),
+            overview: classGroup(['Backdrop', 'BackdropGlass'], ['BackdropGlass']) ?? parsedGroup('overview'),
+            launch: classGroup(['Container', 'ConfigurationHeader', 'ControlOverviewContainer'], ['ConfigurationHeader', 'ControlOverviewContainer']) ?? parsedGroup('launch'),
+            shared: classGroup(['SharedLibrary', 'Row'], ['SharedLibrary']) ?? parsedGroup('shared'),
+            transition: classGroup(['TopLevelTransition', 'Enter', 'EnterActive', 'Exit', 'ExitActive'], ['TopLevelTransition']) ?? parsedGroup('transition'),
+            footer: classGroup(['BasicFooter', 'FooterLegend'], ['BasicFooter', 'FooterLegend']) ?? parsedGroup('footer'),
             at: Date.now(),
         };
     }
@@ -14487,7 +14646,7 @@ function isStreamMenuClasses(m) {
 }
 const steamCheckIcon = memoLookup('dialog tick', () => DFL.findModuleExport((e) => typeof e === 'function' && isDialogCheck(Function.prototype.toString.call(e))) ?? null);
 /** The "Play from" menu's classes, as Steam's own menu uses them: each item, its tick column and its label. */
-const steamStreamMenuClasses = memoLookup('"Play from" menu classes', () => findClassMap((m) => isStreamMenuClasses(m)) ?? null);
+const steamStreamMenuClasses = memoLookup('"Play from" menu classes', () => findClassMap((m) => isStreamMenuClasses(m)) ?? (isStreamMenuClasses(parsedGroup('stream')) ? parsedGroup('stream') : null));
 
 /** ELaunchSource._2ftLibraryDetails, as launching from a game's page. */
 const LAUNCH_SOURCE$1 = 100;
@@ -22791,7 +22950,7 @@ function hexRgb(hexColor) {
 /** Steam's own pop-up holder (the corner its toasts appear in), found by its class module; its class, or ''. */
 const steamToastPlaceholderClass = memoLookup('toast classes', () => {
     const m = findClassMap((x) => typeof x.GamepadToastPlaceholder === 'string');
-    return m?.GamepadToastPlaceholder || null;
+    return m?.GamepadToastPlaceholder || parsedGroup('toast')?.GamepadToastPlaceholder || null;
 });
 const ACH_CSS = `
 .sh-ach { position: absolute; left: 50%; width: 520px; margin-left: -260px; display: flex; align-items: center; gap: 14px; box-sizing: border-box;
