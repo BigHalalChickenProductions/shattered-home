@@ -4328,7 +4328,7 @@ function screensaverService() {
     if (service !== undefined)
         return service;
     try {
-        service = DFL.findModuleExport((e) => e && typeof e.ForceScreensaver === 'function' && typeof e.GetActiveState === 'function'
+        service = findSteamObject((e) => typeof e.ForceScreensaver === 'function' && typeof e.GetActiveState === 'function'
             && typeof e.RegisterForNotifyActiveStateChanged === 'function') ?? null;
     }
     catch {
@@ -4377,7 +4377,7 @@ function slideshowClasses() {
         return classes$1;
     const pick = (key, other) => {
         try {
-            const m = DFL.findModule((mod) => mod && typeof mod[key] === 'string' && typeof mod[other] === 'string');
+            const m = findClassMap((mod) => typeof mod[key] === 'string' && typeof mod[other] === 'string');
             return typeof m?.[key] === 'string' ? m[key] : null;
         }
         catch {
@@ -4633,6 +4633,24 @@ function SettingsPanel() {
  */
 function classKeyHints(pattern, limit = 10) {
     const found = new Set();
+    const look = (m) => {
+        if (m && typeof m === 'object' && !Array.isArray(m)) {
+            for (const k of Object.keys(m)) {
+                if (found.size >= limit)
+                    break;
+                try {
+                    if (pattern.test(k) && typeof m[k] === 'string')
+                        found.add(k);
+                }
+                catch { /* a getter that throws */ }
+            }
+        }
+        return false;
+    };
+    try {
+        DFL.findVar?.(look);
+    }
+    catch { /* no variable search */ }
     try {
         DFL.findModule((m) => {
             if (m && typeof m === 'object') {
@@ -4691,7 +4709,8 @@ function steamCompatCheck() {
     fn('Dialog tick', () => steamCheckIcon());
     fn('"Play from" menu', () => steamStreamMenuClasses());
     fn('Family copy chooser', () => nativeCopyDialog());
-    fn('Footer on screen', () => (steamFooterSelector(themeClasses()) ? true : findFooterOnScreen(globalThis.document)));
+    fn('Footer on screen', () => (steamFooterSelector(themeClasses()) ? true : findFooterOnScreen(mainDoc())));
+    out.unshift({ name: `Decky ${typeof DFL.findVar === 'function' ? 'can' : 'cannot'} search Steam's files (${(DFL.classMap?.length ?? 0)} class maps)`, ok: typeof DFL.findVar === 'function', detail: '' });
     return out;
 }
 function SteamCompatCheck() {
@@ -9551,6 +9570,103 @@ function readExtrasAsked(root) {
 }
 
 let classes = null;
+// ---- Finding Steam's parts after its December 2026 rebuild ---------------------------------------------------------
+// Steam's interface moved to a new bundler: export names are new short codes, and many class maps are no longer module
+// exports but variables inside the files (Decky's findVar reaches those). Parts are found by what they contain (strings
+// that survive minifying), in exports first and then in the files' variables.
+/** Big Picture's own window document (plugins run in Steam's shared context, whose document is a 1x1 page). */
+function mainDoc() {
+    try {
+        return globalThis.SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance?.BrowserWindow?.document ?? globalThis.document;
+    }
+    catch {
+        return globalThis.document;
+    }
+}
+function srcOf(f) {
+    try {
+        return Function.prototype.toString.call(f);
+    }
+    catch {
+        return '';
+    }
+}
+/** A Steam function whose source passes `test`, from module exports, then from the files' variables; or null. */
+function findSteamFn(test) {
+    const ok = (v) => typeof v === 'function' && test(srcOf(v));
+    try {
+        const hit = DFL.findModuleExport((e) => ok(e));
+        if (hit)
+            return hit;
+    }
+    catch { /* keep looking */ }
+    try {
+        return DFL.findVar?.((v) => ok(v)) ?? null;
+    }
+    catch {
+        return null;
+    }
+}
+/** A Steam object passing `pred` (exports, then the files' variables); or null. */
+function findSteamObject(pred) {
+    const ok = (v) => {
+        try {
+            return !!v && typeof v === 'object' && !Array.isArray(v) && pred(v);
+        }
+        catch {
+            return false;
+        }
+    };
+    try {
+        const m = DFL.findModule((x) => ok(x));
+        if (m)
+            return m;
+    }
+    catch { /* keep looking */ }
+    try {
+        const e = DFL.findModuleExport((x) => ok(x));
+        if (e)
+            return e;
+    }
+    catch { /* keep looking */ }
+    try {
+        return DFL.findVar?.((v) => ok(v)) ?? null;
+    }
+    catch {
+        return null;
+    }
+}
+/** A class map passing `pred`: Decky's class maps first, then any Steam object (maps with getters are not in Decky's). */
+function findClassMap(pred) {
+    try {
+        const m = DFL.findClassModule(pred);
+        if (m)
+            return m;
+    }
+    catch { /* keep looking */ }
+    return findSteamObject(pred);
+}
+/**
+ * The classes `all` from Steam: one map with them all, or else gathered from the maps holding each of `distinctive` (a
+ * key unique enough to find its map by). Undefined when none is found.
+ */
+function classGroup(all, distinctive = all) {
+    const whole = findClassMap((m) => all.every((k) => typeof m[k] === 'string'));
+    if (whole)
+        return whole;
+    const out = {};
+    let any = false;
+    for (const key of distinctive) {
+        const m = findClassMap((x) => typeof x[key] === 'string');
+        if (!m)
+            continue;
+        any = true;
+        for (const k of all)
+            if (out[k] === undefined && typeof m[k] === 'string')
+                out[k] = m[k];
+    }
+    return any ? out : undefined;
+}
 function safeFind(filter) {
     try {
         return (DFL.findClassModule(filter) || undefined);
@@ -9562,17 +9678,20 @@ function safeFind(filter) {
 }
 /** Steam's class maps, looked up once by stable module keys (resolved live on 2026-10-02). */
 function themeClasses() {
+    if (classes && !classes.root && !classes.footer && !classes.transition && Date.now() - (classes.at ?? 0) > 30000)
+        classes = null;
     if (!classes) {
         classes = {
             header: DFL.appDetailsHeaderClasses,
             details: DFL.appDetailsClasses,
             play: DFL.playSectionClasses,
-            root: safeFind((m) => Boolean(m.AppDetailsRoot && m.PlaySection && m.AppDetailsContainer)),
-            overview: safeFind((m) => Boolean(m.Backdrop && m.BackdropGlass)),
-            launch: safeFind((m) => Boolean(m.Container && m.ConfigurationHeader && m.ControlOverviewContainer)),
-            shared: safeFind((m) => Boolean(m.SharedLibrary && m.Row)),
-            transition: safeFind((m) => Boolean(m.TopLevelTransition && m.Enter && m.EnterActive)),
-            footer: safeFind((m) => Boolean(m.BasicFooter && m.FooterLegend)) ?? safeFind((m) => Boolean(m.BasicFooter)),
+            root: classGroup(['AppDetailsRoot', 'PlaySection', 'AppDetailsContainer', 'ActionRow', 'AppButtons', 'ActionButtonAndStatusPanel'], ['AppDetailsRoot', 'AppDetailsContainer', 'ActionButtonAndStatusPanel', 'AppButtons']),
+            overview: classGroup(['Backdrop', 'BackdropGlass'], ['BackdropGlass']),
+            launch: classGroup(['Container', 'ConfigurationHeader', 'ControlOverviewContainer'], ['ConfigurationHeader', 'ControlOverviewContainer']),
+            shared: classGroup(['SharedLibrary', 'Row'], ['SharedLibrary']),
+            transition: classGroup(['TopLevelTransition', 'Enter', 'EnterActive', 'Exit', 'ExitActive'], ['TopLevelTransition']),
+            footer: classGroup(['BasicFooter', 'FooterLegend'], ['BasicFooter', 'FooterLegend']),
+            at: Date.now(),
         };
     }
     return classes;
@@ -10496,7 +10615,7 @@ function markLeaving(now = Date.now()) {
 const homeDeparture = (() => {
     let at = null;
     let watch = 0;
-    const roots = () => [...(globalThis.document?.querySelectorAll?.('.gh-root[data-gh-departed]') ?? [])];
+    const roots = () => [...(mainDoc()?.querySelectorAll?.('.gh-root[data-gh-departed]') ?? [])];
     const clear = () => {
         at = null;
         clearInterval(watch);
@@ -10522,7 +10641,7 @@ const homeDeparture = (() => {
             clear();
     };
     try {
-        globalThis.document?.addEventListener?.('focusin', onFocus, true);
+        setTimeout(() => mainDoc()?.addEventListener?.('focusin', onFocus, true), 0);
     }
     catch { /* no focus fallback */ }
     return {
@@ -10535,7 +10654,7 @@ const homeDeparture = (() => {
             setTimeout(() => {
                 if (at !== now)
                     return;
-                for (const root of globalThis.document?.querySelectorAll?.('.gh-root:not([data-gh-copy])') ?? [])
+                for (const root of mainDoc()?.querySelectorAll?.('.gh-root:not([data-gh-copy])') ?? [])
                     root.setAttribute('data-gh-departed', '');
             }, 60);
             clearInterval(watch);
@@ -14235,7 +14354,14 @@ function buildGameMenu(mod, overview, ownerWindow) {
 /** Steam's app-action module (menu component and options), looked up once on success; a miss is retried at most once a minute. */
 const findMenuModule = memoLookup('game menu', () => {
     const mod = DFL.findModule((m) => m && typeof m.uU === 'function' && typeof m.zq === 'function' && typeof m.AH === 'function');
-    return mod ? { uU: mod.uU, zq: mod.zq } : null;
+    if (mod)
+        return { uU: mod.uU, zq: mod.zq };
+    // Steam rebuilt (Dec 2026): the menu component (wraps Steam's game menu with its navigator) and its options, by source.
+    // (checked against Steam's December 2026 desktop build: `return jsx(Menu, { navigator: t, instance: n, ...e })` and
+    // `return { bFitToWindow: !0, strClassName: U(a, b) }`)
+    const uU = findSteamFn((src) => src.length < 400 && !src.includes('ref:') && /navigator:\s*\w+\s*,\s*instance:\s*\w+\s*,\s*\.\.\.\w+\s*\}/.test(src));
+    const zq = findSteamFn((src) => src.length < 200 && /^function\s*[\w$]*\(\)/.test(src) && /return\s*\{\s*bFitToWindow:\s*!0\s*,\s*strClassName:\s*[\w$.]+\([\w$.,\s]+\)\s*\}/.test(src));
+    return uU && zq ? { uU, zq } : null;
 });
 /**
  * Opens Steam's context menu for a game at `anchor` (Home's gear button). True when Steam's menu was shown; false
@@ -14285,9 +14411,17 @@ function cloudDialog(action, appId, api) {
 }
 const steamDialogs = memoLookup('cloud dialogs', () => {
     const m = DFL.findModule((x) => x && typeof x.TE === 'function' && typeof x.zI === 'function' && typeof x.aj === 'function');
-    return m ? { conflict: m.TE, retry: m.zI } : null;
+    if (m)
+        return { conflict: m.TE, retry: m.zI };
+    // Steam rebuilt (Dec 2026): by the log line each one writes.
+    const conflict = findSteamFn((src) => src.includes('showing cloud conflict dialog'));
+    const retry = findSteamFn((src) => src.includes('showing cloud sync failed dialog'));
+    return conflict && retry ? { conflict, retry } : null;
 });
 const steamLogin = memoLookup('login state', () => {
+    // Steam's app object (what qw() returned) is also window.App.
+    if (typeof globalThis.App?.BIsOfflineMode === 'function')
+        return () => globalThis.App;
     const m = DFL.findModule((x) => x && typeof x.qw === 'function' && typeof x.qw()?.BIsOfflineMode === 'function');
     return m ? m.qw : null;
 });
@@ -14339,7 +14473,9 @@ function isPageControllerIcon(src) {
     return src.length < MAX_SOURCE && src.includes('SVGIcon_BigPicture') && src.includes('M213.771,68.659');
 }
 const steamControllerIcon = memoLookup('controller icon', () => DFL.findModuleExport((e) => typeof e === 'function' && isPageControllerIcon(Function.prototype.toString.call(e))) ?? null);
-const steamGearIcon = memoLookup('gear icon', () => DFL.findModule((m) => m && typeof m.CloudSync === 'function' && typeof m.Settings === 'function')?.Settings ?? null);
+const steamGearIcon = memoLookup('gear icon', () => DFL.findModule((m) => m && typeof m.CloudSync === 'function' && typeof m.Settings === 'function')?.Settings
+    // Steam rebuilt (Dec 2026): the Settings icon by its path.
+    ?? findSteamFn((src) => src.length < 3000 && src.includes('M33 20.38V15.62L29.07 14.9')));
 /** Whether `src` is Steam's dialog tick (the "Play from" menu's, before the selected device). Pure. */
 function isDialogCheck(src) {
     return src.length < MAX_SOURCE && src.includes('SVGIcon_DialogCheck');
@@ -14351,7 +14487,7 @@ function isStreamMenuClasses(m) {
 }
 const steamCheckIcon = memoLookup('dialog tick', () => DFL.findModuleExport((e) => typeof e === 'function' && isDialogCheck(Function.prototype.toString.call(e))) ?? null);
 /** The "Play from" menu's classes, as Steam's own menu uses them: each item, its tick column and its label. */
-const steamStreamMenuClasses = memoLookup('"Play from" menu classes', () => DFL.findModule((m) => isStreamMenuClasses(m)) ?? null);
+const steamStreamMenuClasses = memoLookup('"Play from" menu classes', () => findClassMap((m) => isStreamMenuClasses(m)) ?? null);
 
 /** ELaunchSource._2ftLibraryDetails, as launching from a game's page. */
 const LAUNCH_SOURCE$1 = 100;
@@ -14388,7 +14524,15 @@ function buildSteamPill(fns, instance, overview) {
 const actionFns = memoLookup("app actions", () => {
     const actions = DFL.findModule((m) => m && typeof m.AH === 'function' && typeof m.jy === 'function' && typeof m.WB === 'function');
     const words = DFL.findModule((m) => m && typeof m.Np === 'function' && typeof m.Bb === 'function');
-    return actions && words ? { AH: actions.AH, jy: actions.jy, WB: actions.WB, Np: words.Np } : null;
+    if (actions && words)
+        return { AH: actions.AH, jy: actions.jy, WB: actions.WB, Np: words.Np };
+    // Steam rebuilt (Dec 2026): each by what it contains.
+    const AH = findSteamFn((src) => src.length < 6000 && /^function[^{]*\{\s*if\s*\(\s*[\w$]+\.BIsAppBlocked\(\)\s*\)\s*return\s*null/.test(src) && src.includes('display_status') && src.includes('BIsPerClientDataLocal'));
+    const jy = findSteamFn((src) => src.includes('Local-only app action for non-local client data'));
+    // The action's icon: no strings left in it (the action names became shared constants); optional, the pill works without.
+    const WB = findSteamFn((src) => src.length < 1500 && src.includes('IsGamepadUIWindowActive()') && /switch\s*\(\s*e\s*\)/.test(src) && (src.match(/\.jsx\)\(/g) ?? []).length >= 7 && !src.includes('GetPerClientData'));
+    const Np = findSteamFn((src) => src.length < 300 && src.includes('#GameActionPlural_') && src.includes('#GameAction_'));
+    return AH && jy && Np ? { AH, jy, WB: WB ?? (() => null), Np } : null;
 });
 /** Steam's pill for a game now (derived from its display status, as the game page does), or null. */
 function readSteamPill(appId) {
@@ -15242,7 +15386,7 @@ function useFamilyCopies(appId, active = true) {
     return { appId, count, label: familyCopyLabel(familyPillLabel(appId), count) };
 }
 
-const nativeCopyDialog = memoLookup('family copy chooser', () => DFL.findModuleExport((value) => typeof value === 'function' && String(value).includes('SteamClient.FamilySharing.GetAvailableLenders') && String(value).includes('onDismiss')) ?? null);
+const nativeCopyDialog = memoLookup('family copy chooser', () => findSteamFn((src) => src.includes('GetAvailableLenders') && src.includes('onDismiss')));
 /** Steam's existing chooser, usable from Home without mounting a game page. */
 function FamilyCopyDialog({ appId, open, onClose }) {
     if (!open)
@@ -22646,7 +22790,7 @@ function hexRgb(hexColor) {
 }
 /** Steam's own pop-up holder (the corner its toasts appear in), found by its class module; its class, or ''. */
 const steamToastPlaceholderClass = memoLookup('toast classes', () => {
-    const m = DFL.findClassModule((x) => x && typeof x.GamepadToastPlaceholder === 'string');
+    const m = findClassMap((x) => typeof x.GamepadToastPlaceholder === 'string');
     return m?.GamepadToastPlaceholder || null;
 });
 const ACH_CSS = `
@@ -22834,7 +22978,7 @@ function SteamWideBars() {
         if (hideFooter !== true || steamFooterSelector(themeClasses()))
             return undefined;
         const find = () => { try {
-            findFooterOnScreen(globalThis.document);
+            findFooterOnScreen(mainDoc());
         }
         catch { /* none this time */ } };
         find();
@@ -28675,7 +28819,14 @@ function buildGameMenu(mod, overview, ownerWindow) {
 /** Steam's app-action module (menu component and options), looked up once on success; a miss is retried at most once a minute. */
 const findMenuModule = memoLookup('game menu', () => {
     const mod = DFL.findModule((m) => m && typeof m.uU === 'function' && typeof m.zq === 'function' && typeof m.AH === 'function');
-    return mod ? { uU: mod.uU, zq: mod.zq } : null;
+    if (mod)
+        return { uU: mod.uU, zq: mod.zq };
+    // Steam rebuilt (Dec 2026): the menu component (wraps Steam's game menu with its navigator) and its options, by source.
+    // (checked against Steam's December 2026 desktop build: `return jsx(Menu, { navigator: t, instance: n, ...e })` and
+    // `return { bFitToWindow: !0, strClassName: U(a, b) }`)
+    const uU = findSteamFn((src) => src.length < 400 && !src.includes('ref:') && /navigator:\s*\w+\s*,\s*instance:\s*\w+\s*,\s*\.\.\.\w+\s*\}/.test(src));
+    const zq = findSteamFn((src) => src.length < 200 && /^function\s*[\w$]*\(\)/.test(src) && /return\s*\{\s*bFitToWindow:\s*!0\s*,\s*strClassName:\s*[\w$.]+\([\w$.,\s]+\)\s*\}/.test(src));
+    return uU && zq ? { uU, zq } : null;
 });
 /**
  * Opens Steam's context menu for a game at `anchor` (Home's gear button). True when Steam's menu was shown; false
