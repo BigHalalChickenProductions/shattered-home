@@ -4715,7 +4715,7 @@ function steamCompatCheck() {
     out.unshift({ name: `Decky ${typeof DFL.findVar === 'function' ? 'can' : 'cannot'} search Steam's files (${(DFL.classMap?.length ?? 0)} class maps)`, ok: typeof DFL.findVar === 'function', detail: '' });
     const parsed = parsedClassStore.get();
     const groups = Object.keys(PARSED_GROUPS);
-    out.splice(1, 0, { name: parsed ? `Read from Steam's scripts: ${groups.filter((g) => parsed[g]).length} of ${groups.length}` : "Reading Steam's scripts\u2026 check again in a few seconds", ok: !!parsed && groups.every((g) => parsed[g]), detail: parsed ? groups.filter((g) => !parsed[g]).join(', ') : '' });
+    out.splice(1, 0, { name: parsed ? `Read from Steam's scripts: ${groups.filter((g) => parsed[g]).length} of ${groups.length}` : "Reading Steam's scripts\u2026 check again in a few seconds", ok: !!parsed && groups.every((g) => parsed[g]), detail: parsed ? [groups.filter((g) => !parsed[g]).join(', '), parsedClassStore.stats()].filter(Boolean).join(' \u00b7 ') : '' });
     return out;
 }
 function SteamCompatCheck() {
@@ -9753,6 +9753,7 @@ function parseClassGroup(text, keys) {
 }
 const parsedClassStore = (() => {
     let maps = null;
+    let stats = '';
     let loading = false;
     let tried = 0;
     const listeners = new Set();
@@ -9762,10 +9763,20 @@ const parsedClassStore = (() => {
         const win = doc?.defaultView;
         if (!win)
             return;
-        const scripts = [...new Set([
-                ...[...doc.querySelectorAll('script[type=module][src]')].map((el) => el.src),
-                ...(win.performance?.getEntriesByType?.('resource') ?? []).map((e) => e.name),
-            ])].filter((u) => /^https:\/\/steamloopback\.host\/[^?]*\.js(\?|$)/.test(u));
+        const base = 'https://steamloopback.host/';
+        const entries = [...doc.querySelectorAll('script[type=module][src]')].map((el) => el.src);
+        const listed = [];
+        for (const entry of entries.filter((u) => u.startsWith(base))) {
+            try {
+                const text = await (await fetch(entry)).text();
+                for (const m of text.matchAll(/["'`]\.\/([^"'`]+?\.js[^"'`]*)["'`]/g))
+                    listed.push(base + m[1]);
+            }
+            catch { /* this entry's list unknown */ }
+        }
+        const logged = (win.performance?.getEntriesByType?.('resource') ?? []).map((e) => e.name);
+        // Scripts already loaded first (the game page's are, once one was opened), then the rest of the entry's list.
+        const scripts = [...new Set([...entries, ...logged, ...listed])].filter((u) => /^https:\/\/steamloopback\.host\/[^?]*\.js(\?|$)/.test(u));
         const build = scripts.find((u) => /\/library\.js/.test(u)) ?? scripts.join('|').length;
         try {
             const saved = JSON.parse(win.localStorage?.getItem(storageKey) ?? 'null');
@@ -9776,15 +9787,33 @@ const parsedClassStore = (() => {
         }
         catch { /* read them again */ }
         const found = { ...(maps ?? {}) };
-        for (const url of scripts) {
+        const seen = new Set(scripts);
+        let read = 0;
+        let failed = 0;
+        for (let i = 0; i < scripts.length && i < 800; i++) {
+            const url = scripts[i];
             if (Object.keys(PARSED_GROUPS).every((g) => found[g]))
                 break;
             let text = '';
             try {
-                text = await (await fetch(url)).text();
+                const res = await fetch(url);
+                if (!res.ok)
+                    throw new Error(String(res.status));
+                text = await res.text();
+                read++;
             }
             catch {
+                failed++;
                 continue;
+            }
+            await new Promise((r) => setTimeout(r, 15));
+            // Scripts it loads in turn (a page's own chunks) join the list.
+            for (const m of text.matchAll(/["'`]\.\/(chunk~[^"'`]+?\.js[^"'`]*)["'`]/g)) {
+                const next = base + m[1];
+                if (!seen.has(next)) {
+                    seen.add(next);
+                    scripts.push(next);
+                }
             }
             for (const [group, keys] of Object.entries(PARSED_GROUPS)) {
                 if (found[group] || !text.includes(keys[0]))
@@ -9795,6 +9824,7 @@ const parsedClassStore = (() => {
             }
         }
         maps = found;
+        stats = `${read} scripts read, ${failed} failed, ${scripts.length} listed`;
         try {
             win.localStorage?.setItem(storageKey, JSON.stringify({ build, maps }));
         }
@@ -9802,6 +9832,7 @@ const parsedClassStore = (() => {
     };
     return {
         get: () => maps,
+        stats: () => stats,
         /** Read Steam's scripts in the background (at most once a minute while something is still missing). */
         ensure() {
             if (loading || (maps && Object.keys(PARSED_GROUPS).every((g) => maps[g])) || Date.now() - tried < 60000)
@@ -9821,6 +9852,16 @@ const parsedClassStore = (() => {
         },
     };
 })();
+/** Decky's table `name` (its classes per Steam build) when it has `key` filled in; else undefined. */
+function deckyTable(name, key) {
+    try {
+        const t = DFL[name];
+        return t && typeof t[key] === 'string' && t[key] ? t : undefined;
+    }
+    catch {
+        return undefined;
+    }
+}
 /** A class map read from Steam's scripts (parsedClassStore), starting the read if needed; undefined until it lands. */
 function parsedGroup(group) {
     parsedClassStore.ensure();
@@ -9844,12 +9885,14 @@ function themeClasses() {
             header: DFL.appDetailsHeaderClasses,
             details: DFL.appDetailsClasses,
             play: DFL.playSectionClasses,
-            root: classGroup(['AppDetailsRoot', 'PlaySection', 'AppDetailsContainer', 'ActionRow', 'AppButtons', 'ActionButtonAndStatusPanel'], ['AppDetailsRoot', 'AppDetailsContainer', 'ActionButtonAndStatusPanel', 'AppButtons']) ?? parsedGroup('root'),
+            root: classGroup(['AppDetailsRoot', 'PlaySection', 'AppDetailsContainer', 'ActionRow', 'AppButtons', 'ActionButtonAndStatusPanel'], ['AppDetailsRoot', 'AppDetailsContainer', 'ActionButtonAndStatusPanel', 'AppButtons'])
+                // Decky's own table of Steam's classes per build (since Steam's December 2026 rebuild hid the map itself).
+                ?? deckyTable('basicAppDetailsSectionStylerClasses', 'AppDetailsRoot') ?? parsedGroup('root'),
             overview: classGroup(['Backdrop', 'BackdropGlass'], ['BackdropGlass']) ?? parsedGroup('overview'),
             launch: classGroup(['Container', 'ConfigurationHeader', 'ControlOverviewContainer'], ['ConfigurationHeader', 'ControlOverviewContainer']) ?? parsedGroup('launch'),
-            shared: classGroup(['SharedLibrary', 'Row'], ['SharedLibrary']) ?? parsedGroup('shared'),
+            shared: classGroup(['SharedLibrary', 'Row'], ['SharedLibrary']) ?? deckyTable('playSectionClasses', 'SharedLibrary') ?? parsedGroup('shared'),
             transition: classGroup(['TopLevelTransition', 'Enter', 'EnterActive', 'Exit', 'ExitActive'], ['TopLevelTransition']) ?? parsedGroup('transition'),
-            footer: classGroup(['BasicFooter', 'FooterLegend'], ['BasicFooter', 'FooterLegend']) ?? parsedGroup('footer'),
+            footer: classGroup(['BasicFooter', 'FooterLegend'], ['BasicFooter', 'FooterLegend']) ?? deckyTable('footerClasses', 'BasicFooter') ?? parsedGroup('footer'),
             at: Date.now(),
         };
     }
