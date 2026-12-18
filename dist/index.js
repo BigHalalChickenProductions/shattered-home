@@ -4626,6 +4626,84 @@ function SettingsPanel() {
                             }, children: "Clear cached data" }) })] }),
         SP_JSX.jsx(UpdatesSection, {}), SP_JSX.jsx(DeveloperSection, {})] }));
 }
+/**
+ * What Shattered Home looks up in Steam, and whether this Steam still has each: class maps (and the class names used from
+ * them) and Steam's own functions. After a Steam update renames things, this says what broke; for a missing class map it
+ * lists the nearest keys this Steam has, so the new names can be read off a screenshot.
+ */
+function classKeyHints(pattern, limit = 10) {
+    const found = new Set();
+    try {
+        DFL.findModule((m) => {
+            if (m && typeof m === 'object') {
+                for (const k of Object.keys(m)) {
+                    if (found.size >= limit)
+                        break;
+                    try {
+                        if (pattern.test(k) && typeof m[k] === 'string')
+                            found.add(k);
+                    }
+                    catch { /* a getter that throws */ }
+                }
+            }
+            return false;
+        });
+    }
+    catch { /* no module search */ }
+    return [...found];
+}
+function steamCompatCheck() {
+    const out = [];
+    const t = themeClasses();
+    const maps = [
+        ['Game page header', t.header, ['TopCapsule', 'SVGTitle', 'TitleImageContainer', 'BoxSizer'], /Capsule|Title/],
+        ['Game page details', t.details, ['InnerContainer', 'AppDetailsOverviewPanel'], /AppDetails|Overview/],
+        ['Play section', t.play, ['CloudStatusRow', 'MenuButton', 'GameStatsSection', 'Playtime', 'LastPlayed', 'StatusAndStats'], /Cloud|Play|Stats/],
+        ['Game page layout', t.root, ['AppDetailsRoot', 'PlaySection', 'AppDetailsContainer', 'ActionRow', 'AppButtons'], /AppDetails|PlaySection|ActionRow/],
+        ['Backdrop', t.overview, ['Backdrop'], /Backdrop/],
+        ['Launch screen', t.launch, ['Container'], /Configuration|ControlOverview/],
+        ['Family library', t.shared, ['SharedLibrary'], /Shared/],
+        ['Page transitions', t.transition, ['TopLevelTransition', 'Enter', 'EnterActive'], /Transition/],
+        ['Footer', t.footer, ['BasicFooter'], /Footer|Legend/],
+    ];
+    for (const [name, map, keys, hint] of maps) {
+        const missing = map ? keys.filter((k) => typeof map[k] !== 'string') : keys;
+        out.push({ name, ok: !!map && missing.length === 0, detail: !map ? `class map not found. Nearby keys: ${classKeyHints(hint).join(', ') || 'none'}` : missing.length ? `missing ${missing.join(', ')}` : '' });
+    }
+    const fn = (name, get) => {
+        let ok = false;
+        try {
+            ok = get() != null;
+        }
+        catch { ok = false; }
+        out.push({ name, ok, detail: '' });
+    };
+    fn('Toast holder (pop-ups)', () => steamToastPlaceholderClass() || null);
+    fn('Screensaver', () => screensaverService());
+    fn('Game menu (gear)', () => findMenuModule());
+    fn('Cloud dialogs', () => steamDialogs());
+    fn('Offline state', () => steamLogin());
+    fn('Steam play pill', () => actionFns());
+    fn('Store item cache', () => storeClass());
+    fn('Navigation sounds', () => parts());
+    fn('Controller icon', () => steamControllerIcon());
+    fn('Gear icon', () => steamGearIcon());
+    fn('Dialog tick', () => steamCheckIcon());
+    fn('"Play from" menu', () => steamStreamMenuClasses());
+    fn('Family copy chooser', () => nativeCopyDialog());
+    fn('Footer on screen', () => (steamFooterSelector(themeClasses()) ? true : findFooterOnScreen(globalThis.document)));
+    return out;
+}
+function SteamCompatCheck() {
+    const [rows, setRows] = SP_REACT.useState(null);
+    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [
+            SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => setRows(steamCompatCheck()), children: rows ? 'Check again' : 'Check Steam compatibility' }) }),
+            rows && SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsxs("div", { style: { fontSize: 11, lineHeight: 1.4, whiteSpace: 'normal', wordBreak: 'break-word' }, children: [
+                        SP_JSX.jsx("div", { style: { fontWeight: 700, marginBottom: 4 }, children: `${rows.filter((r) => !r.ok).length} of ${rows.length} broken` }),
+                        rows.map((r) => SP_JSX.jsxs("div", { style: { color: r.ok ? 'rgba(255,255,255,.65)' : '#ff8a80' }, children: [r.ok ? '\u2713 ' : '\u2717 ', r.name, r.detail ? ` \u2014 ${r.detail}` : ''] }, r.name)),
+                    ] }) }),
+        ] });
+}
 /** Developer tools, folded away at the bottom of the menu: the game-opening timings, for troubleshooting. */
 function DeveloperSection() {
     const [open, setOpen] = SP_REACT.useState(false);
@@ -4634,6 +4712,7 @@ function DeveloperSection() {
             open && SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx("div", { style: { fontSize: 12, opacity: 0.8 }, children: `Apps: ${mainMenuState}` }) }),
             open && SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: () => { DFL.Navigation.Navigate(APPS_ROUTE); DFL.Navigation.CloseSideMenus?.(); }, children: "Open Apps" }) }),
             open && SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx("div", { style: { fontSize: 12, opacity: 0.8 }, children: `Steam Settings style: ${steamSettingsModules().length} class map(s) found, ${steamSettingsCss().length} characters of style` }) }),
+            open && SP_JSX.jsx(SteamCompatCheck, {}),
             open && SP_JSX.jsx(OpenTraceList, {}),
         ] });
 }
@@ -9493,7 +9572,7 @@ function themeClasses() {
             launch: safeFind((m) => Boolean(m.Container && m.ConfigurationHeader && m.ControlOverviewContainer)),
             shared: safeFind((m) => Boolean(m.SharedLibrary && m.Row)),
             transition: safeFind((m) => Boolean(m.TopLevelTransition && m.Enter && m.EnterActive)),
-            footer: safeFind((m) => Boolean(m.BasicFooter && m.FooterLegend)),
+            footer: safeFind((m) => Boolean(m.BasicFooter && m.FooterLegend)) ?? safeFind((m) => Boolean(m.BasicFooter)),
         };
     }
     return classes;
@@ -9738,7 +9817,49 @@ function steamEnterOffCss() {
 }
 /** Steam's footer (themeCss.steamFooterSelector), which the open transition's bridge copies. */
 function steamFooter() {
-    return steamFooterSelector(themeClasses());
+    // Steam's class map first; failing that (Steam's December 2026 rebuild renamed or moved it), the bar we found and
+    // marked on screen (FooterFinder).
+    return steamFooterSelector(themeClasses()) || `[${FOOTER_MARK}]`;
+}
+const FOOTER_MARK = 'data-sh-footer';
+/**
+ * Steam's button-hint footer found on screen, for when its class map can't be: the widest element at the bottom edge,
+ * full width, 24-90 px tall, with a few button glyphs and short text, and not ours. Marked with FOOTER_MARK. Returns it.
+ */
+function findFooterOnScreen(doc) {
+    const win = doc?.defaultView;
+    if (!win)
+        return null;
+    const held = doc.querySelector(`[${FOOTER_MARK}]`);
+    if (held?.isConnected)
+        return held;
+    const w = win.innerWidth;
+    const h = win.innerHeight;
+    let best = null;
+    for (const x of [w * 0.25, w * 0.5, w * 0.85]) {
+        let stack = [];
+        try {
+            stack = doc.elementsFromPoint(x, h - 6);
+        }
+        catch {
+            continue;
+        }
+        for (const start of stack) {
+            for (let el = start; el && el !== doc.body && el !== doc.documentElement; el = el.parentElement) {
+                if (el.closest('.gh-root, .sgl-root, .gg-status-host, [class^="sh-"], [class^="gh-"]'))
+                    break;
+                const r = el.getBoundingClientRect();
+                const fits = Math.abs(r.bottom - h) <= 2 && r.width >= w * 0.9 && r.height >= 24 && r.height <= 90;
+                if (fits && el.querySelector('svg') && (el.textContent ?? '').trim().length <= 120 && (!best || r.height >= best.getBoundingClientRect().height))
+                    best = el;
+            }
+        }
+        if (best)
+            break;
+    }
+    if (best)
+        best.setAttribute(FOOTER_MARK, '');
+    return best;
 }
 /** Steam's Play row on the game page (themeCss.playRowSelector), for logic/cardNav; null without its classes. */
 /** Steam's header image on the game page (the hero art): styles/themeCss.heroImageSelector. */
@@ -17685,8 +17806,8 @@ function mapSteamTrending(apps, lookup, showStoreContent, max = TRENDING_MAX) {
 }
 
 const storeClass = memoLookup('store item cache', () => {
-    const m = DFL.findModule((x) => x && typeof x.A === 'function' && typeof x.A.prototype?.HintLoadStoreApps === 'function' && typeof x.A.Get === 'function');
-    return m ? m.A : null;
+    // By its shape, not its export name (names are minified, and changed when Steam was rebuilt in December 2026).
+    return DFL.findModuleExport((e) => typeof e === 'function' && typeof e.prototype?.HintLoadStoreApps === 'function' && typeof e.Get === 'function') ?? null;
 });
 function storeCache() {
     try {
@@ -22709,6 +22830,17 @@ function SteamWideBars() {
     const viewing = SP_REACT.useSyncExternalStore(fullScreenView.subscribe, fullScreenView.get);
     const launching = SP_REACT.useSyncExternalStore(gameLaunching.subscribe, gameLaunching.get);
     const footer = hideFooter === true ? steamFooter() : null;
+    SP_REACT.useEffect(() => {
+        if (hideFooter !== true || steamFooterSelector(themeClasses()))
+            return undefined;
+        const find = () => { try {
+            findFooterOnScreen(globalThis.document);
+        }
+        catch { /* none this time */ } };
+        find();
+        const timer = setInterval(find, 1500);
+        return () => clearInterval(timer);
+    }, [hideFooter]);
     let cloudRow = null;
     if (cloudButton !== true) {
         try {
