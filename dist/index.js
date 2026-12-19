@@ -26613,7 +26613,7 @@ function parseSettings(raw) {
             ? raw.librarySort
             : DEFAULTS.librarySort,
         librarySortDir: raw?.librarySortDir === 'down' ? 'down' : 'up',
-        libraryCardShape: raw?.libraryCardShape === 'wide' ? 'wide' : 'square',
+        libraryCardShape: ['wide', 'portrait'].includes(raw?.libraryCardShape) ? raw.libraryCardShape : 'square',
         customTabsEnabled: pick('customTabsEnabled'),
         topTabBar: pick('topTabBar'),
         topAvatarRadius: typeof raw?.topAvatarRadius === 'number' && raw.topAvatarRadius >= 0 && raw.topAvatarRadius <= 16
@@ -27611,7 +27611,7 @@ function SettingsPanel() {
                                     ], onChange: (value) => {
                                         const cols = value < 3 ? value + 3 : value;
                                         void settings.setLibraryGridColumns(cols);
-                                    } }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label: "Game card shape", description: libraryCardShape === 'wide' ? "Wide: the game's wide banner art." : "Square: the game's capsule art in square cards, two more to a row than Game Columns.", menuLabel: "Game card shape", rgOptions: [{ data: 'square', label: 'Square' }, { data: 'wide', label: 'Wide' }], selectedOption: libraryCardShape === 'wide' ? 'wide' : 'square', onChange: (option) => void settings.setLibraryCardShape(option.data) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.SliderField, { label: "Soundtrack Columns", description: "Number of square album columns in the Soundtracks tab (3 to 8).", value: librarySoundtrackColumns, min: 3, max: 8, step: 1, notchCount: 6, notchLabels: [
+                                    } }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label: "Game card shape", description: libraryCardShape === 'wide' ? "Wide: the game's wide banner art." : libraryCardShape === 'portrait' ? "Vertical: Steam's regular tall capsules, three more to a row than Game Columns." : "Square: the game's capsule art in square cards, two more to a row than Game Columns.", menuLabel: "Game card shape", rgOptions: [{ data: 'square', label: 'Square' }, { data: 'portrait', label: 'Vertical' }, { data: 'wide', label: 'Wide' }], selectedOption: ['wide', 'portrait'].includes(libraryCardShape) ? libraryCardShape : 'square', onChange: (option) => void settings.setLibraryCardShape(option.data) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.SliderField, { label: "Soundtrack Columns", description: "Number of square album columns in the Soundtracks tab (3 to 8).", value: librarySoundtrackColumns, min: 3, max: 8, step: 1, notchCount: 6, notchLabels: [
                                         { notchIndex: 0, label: '3', value: 3 },
                                         { notchIndex: 1, label: '4', value: 4 },
                                         { notchIndex: 2, label: '5', value: 5 },
@@ -30449,7 +30449,10 @@ function resolveSquareArt(game) {
 const BannerCard = SP_REACT.memo(function BannerCard({ game, index, isFocused, accent = '#1a9fff', dimUninstalled, onClick, onSelectGame, onDoubleClick, onLaunchGame, onContextMenu, onContextAction, isDragSuppressed, }) {
     const cardRef = SP_REACT.useRef(null);
     const artworkVersion = useArtworkVersion();
-    const squareCard = useSettings().libraryCardShape !== 'wide' && !game.isSoundtrack;
+    const cardShape = useSettings().libraryCardShape;
+    // Square and Vertical both use the tall capsule art (Vertical shows it whole, Square crops it).
+    const squareCard = cardShape !== 'wide' && !game.isSoundtrack;
+    const portraitCard = cardShape === 'portrait' && !game.isSoundtrack;
     const memo = squareCard ? squareArtMemo : cardArtMemo;
     // Initial state directly from memo: instantaneous if already visited!
     const [art, setArt] = SP_REACT.useState(() => memo.get(game.appId) ?? { mode: 'none' });
@@ -30487,7 +30490,7 @@ const BannerCard = SP_REACT.memo(function BannerCard({ game, index, isFocused, a
     }, [isFocused]);
     const isUninstalled = Boolean(dimUninstalled && !game.installed);
     const cardAccent = isUninstalled ? '#707784' : accent;
-    return (SP_JSX.jsxs("div", { ref: cardRef, role: "button", tabIndex: 0, "data-app-id": game.appId, className: `sgl-card${game.isSoundtrack || squareCard ? ' sgl-card-square' : ''}${isFocused ? ' focused' : ''}${isUninstalled ? ' sgl-card-uninstalled' : ''}`, style: {
+    return (SP_JSX.jsxs("div", { ref: cardRef, role: "button", tabIndex: 0, "data-app-id": game.appId, className: `sgl-card${portraitCard ? ' sgl-card-portrait' : game.isSoundtrack || squareCard ? ' sgl-card-square' : ''}${isFocused ? ' focused' : ''}${isUninstalled ? ' sgl-card-uninstalled' : ''}`, style: {
             '--accent': cardAccent,
             '--accent-glow': `${cardAccent}55`,
         }, onClick: (e) => {
@@ -33061,6 +33064,15 @@ const LIBRARY_CSS = `
 /* Soundtracks: square album cards, like Steam's soundtrack shelf */
 .sgl-card.sgl-card-square {
     aspect-ratio: 1 / 1 !important;
+}
+
+/* Vertical: Steam's regular 600x900 library capsules, whole */
+.sgl-card.sgl-card-portrait {
+    aspect-ratio: 2 / 3 !important;
+}
+.sgl-card.sgl-card-portrait .sgl-card-img {
+    object-fit: cover;
+    object-position: center;
 }
 
 /* Horizontal Banner Card */
@@ -37129,7 +37141,7 @@ function SpotlightLibrary({ mockGames, compact, fallbackTree }) {
         (activeCategory?.collections && activeCategory.collections.length > 0 && (!activeCategory.games || activeCategory.games.length === 0)));
     const isInsideSubCollection = isCollectionsTab && Boolean(selectedCollectionId);
     const isCollectionsView = isCollectionsTab && !isInsideSubCollection;
-    const gameColumns = Math.min(7, Math.max(3, currentSettings.libraryGridColumns ?? 3)) + (currentSettings.libraryCardShape !== 'wide' ? 2 : 0);
+    const gameColumns = Math.min(7, Math.max(3, currentSettings.libraryGridColumns ?? 3)) + (currentSettings.libraryCardShape === 'wide' ? 0 : currentSettings.libraryCardShape === 'portrait' ? 3 : 2);
     const collectionColumns = Math.min(8, Math.max(3, currentSettings.libraryCollectionColumns ?? 5));
     const soundtrackColumns = Math.min(8, Math.max(3, currentSettings.librarySoundtrackColumns ?? 4));
     const isSoundtracksView = !isCollectionsTab && Boolean(activeCategory?.isSoundtracksTab || activeCategory?.id === 'soundtracks');
