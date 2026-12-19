@@ -3557,22 +3557,31 @@ const rowShowsWideCards = (style) => style !== 'minimal' && style !== 'ps5';
  * the BOTTOM. Sizes are in canvas px at the handheld card scale (1.6) and scale with it.
  */
 const PS5_HOME = { tile: 118, selected: 158, gap: 14, rowTop: 74, titleTop: 372 };
-/** The row geometry for the PS5 style: every tile square; "wide" is the selected tile's larger square. */
-function ps5Geometry(geometry) {
+/** Tall PS5 tiles (Steam's regular 2:3 capsules): this much of the square's width, one and a half times as tall. */
+const PS5_TALL_WIDTH = 0.78;
+/**
+ * The row geometry for the PS5 style: every tile square ("wide" is the selected tile's larger square), or with `tall`
+ * Steam's regular 2:3 capsules (narrower, half again as tall). `selectedH` is the selected tile's height.
+ */
+function ps5Geometry(geometry, tall = false) {
     const r = (geometry?.scale ?? CARD_SCALE_HANDHELD) / CARD_SCALE_HANDHELD;
-    const tile = Math.round(PS5_HOME.tile * r);
-    const selected = Math.round(PS5_HOME.selected * r);
+    const w = tall ? PS5_TALL_WIDTH : 1;
+    const tile = Math.round(PS5_HOME.tile * r * w);
+    const selected = Math.round(PS5_HOME.selected * r * w);
     const gap = Math.round(PS5_HOME.gap * r);
+    const tileH = tall ? Math.round(tile * 1.5) : tile;
+    const selectedH = tall ? Math.round(selected * 1.5) : selected;
     return {
         ...geometry,
         capsuleW: tile,
-        capsuleH: tile,
+        capsuleH: tileH,
         wideW: selected,
+        selectedH,
         gap,
         step: tile + gap,
         grow: selected - tile,
         top: PS5_HOME.rowTop,
-        bottom: PS5_HOME.rowTop + selected,
+        bottom: PS5_HOME.rowTop + selectedH,
     };
 }
 /** A stored style, else Steam's (the default, and what an unknown value reads as). */
@@ -3621,7 +3630,7 @@ function readScreensaverOptions(raw) {
 }
 
 const KEY$2 = 'settings';
-const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true, appsPage: true, weatherPage: true, volumeSlider: true, glanceLibrary: true, pillSearch: true, pillLabels: true, searchStore: true, searchFriends: true, searchKeyboard: true, searchRecents: true, appsColumns: 7, appsOffHome: true, weatherPill: true, weatherUnits: 'auto', statusBatteryPercent: true, statusControllers: true, statusDownloads: true, volumePercent: true, volumeHold: 2, volumeInGames: false, ssBlur: true, ssRound: false, weatherInApps: false, homePlayers: true, mediaPage: true, mediaStyle: 'new', mediaRecordings: true, haptics: true, hapticStrength: 'medium', hapticMethod: 'auto', hideFooter: false, achievementToast: true, achievementRarity: true, achievementGame: true, achievementPlace: 'top', achievementSeconds: 5, achievementArtColor: true, cloudButton: false };
+const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true, appsPage: true, weatherPage: true, volumeSlider: true, glanceLibrary: true, pillSearch: true, pillLabels: true, searchStore: true, searchFriends: true, searchKeyboard: true, searchRecents: true, appsColumns: 7, appsOffHome: true, weatherPill: true, weatherUnits: 'auto', statusBatteryPercent: true, statusControllers: true, statusDownloads: true, volumePercent: true, volumeHold: 2, volumeInGames: false, ssBlur: true, ssRound: false, weatherInApps: false, homePlayers: true, mediaPage: true, mediaStyle: 'new', mediaRecordings: true, haptics: true, hapticStrength: 'medium', hapticMethod: 'auto', hideFooter: false, achievementToast: true, achievementRarity: true, achievementGame: true, achievementPlace: 'top', achievementSeconds: 5, achievementArtColor: true, cloudButton: false, homeTileShape: 'square' };
 function createSettingsStore(kv) {
     let current = { ...DEFAULTS };
     let retained = {};
@@ -3669,6 +3678,7 @@ function createSettingsStore(kv) {
                 homeRow: typeof raw?.homeRow === 'string' && raw.homeRow !== '' ? raw.homeRow : DEFAULTS.homeRow,
                 homeRowSort: rowSortOf(raw?.homeRowSort),
                 homeRowStyle: rowStyleOf(raw?.homeRowStyle),
+                homeTileShape: raw?.homeTileShape === 'portrait' ? 'portrait' : 'square',
                 playButtonStyle: raw?.playButtonStyle === 'colored' ? 'colored' : 'glass',
                 launchAnimation: raw?.launchAnimation !== false,
                 gameSheet: raw?.gameSheet !== false,
@@ -4287,7 +4297,7 @@ function spotlightRows(s, collectionRow) {
         rows.push('rowSort');
     rows.push('rowStyle');
     if (s.homeRowStyle === 'ps5')
-        rows.push('description');
+        rows.push('tileShape', 'description');
     rows.push('openAnimation', 'backAnimation', 'grayUninstalled', 'news', 'friends', 'recommended');
     if (s.feedTabs.recommended)
         rows.push('wishlistDeals');
@@ -4495,7 +4505,7 @@ const HERO_FIT_COPY = {
 function SettingsPanel() {
     const opts = useSettings();
     const { searchPage, appsPage, weatherPage, volumeSlider } = opts;
-    const { enabled, autoPreload, spotlightHome, wishlistDeals, cleanPage, homeStatusBar, statusAvatar, gameLogo, homeRow, homeRowSort, homeRowStyle, playButtonStyle, homeDescription, launchAnimation, backAnimation, gameSheet, openAnimation, homeGrayUninstalled, heroFit, feedTabs, screensaver, steamSettingsStyle, homeTopBar, menuApps, menuWeather } = useSettings();
+    const { enabled, autoPreload, spotlightHome, wishlistDeals, cleanPage, homeStatusBar, statusAvatar, gameLogo, homeRow, homeRowSort, homeRowStyle, playButtonStyle, homeDescription, launchAnimation, backAnimation, gameSheet, openAnimation, homeGrayUninstalled, heroFit, feedTabs, screensaver, steamSettingsStyle, homeTopBar, menuApps, menuWeather, homeTileShape } = useSettings();
     // Read when the panel opens, so a collection made since shows up.
     const collections = SP_REACT.useMemo(steamHomeCollections, []);
     const rowChosen = collections.some((c) => c.id === homeRow) ? homeRow : RECENT_ROW;
@@ -4543,6 +4553,7 @@ function SettingsPanel() {
         description: (SP_JSX.jsx(DFL.DropdownItem, { label: "Game description", description: homeDescription === 'off' ? "Off: no description on Home." : homeDescription === 'plain' ? "Plain: the selected game's description in white text at the bottom-right." : "Glass: the selected game's description at the bottom-right, in a dark glass bubble for easier reading.", menuLabel: "Game description", rgOptions: [{ data: 'off', label: 'Off' }, { data: 'plain', label: 'Plain text' }, { data: 'glass', label: 'Glass bubble' }], selectedOption: homeDescription, onChange: (option) => settings.setHomeDescription(option.data) })),
         backAnimation: (SP_JSX.jsx(DFL.ToggleField, { label: "Back animation", description: "Going back from a game's page to Home, the page turns back into Home (the opening animation in reverse). Off: Home just fades in.", checked: backAnimation, onChange: (value) => settings.setBackAnimation(value) })),
         openAnimation: (SP_JSX.jsx(DFL.DropdownItem, { label: "Opening a game", description: openAnimation === 'smooth' ? "Smooth: Home turns into the game page, ready for Play as soon as it lands." : "Fast: the game page opens straight away, no animation.", menuLabel: "Opening a game", rgOptions: [{ data: 'fast', label: 'Fast' }, { data: 'smooth', label: 'Smooth' }], selectedOption: openAnimation, onChange: (option) => settings.setOpenAnimation(option.data) })),
+        tileShape: (SP_JSX.jsx(DFL.DropdownItem, { label: "Tile shape", description: homeTileShape === 'portrait' ? "Vertical: Steam's regular tall game covers." : "Square: the cover cropped to a square tile.", menuLabel: "Tile shape", rgOptions: [{ data: 'square', label: 'Square' }, { data: 'portrait', label: 'Vertical' }], selectedOption: homeTileShape === 'portrait' ? 'portrait' : 'square', onChange: (option) => void settings.setOption('homeTileShape', option.data) })),
         rowStyle: (SP_JSX.jsx(DFL.DropdownItem, { label: "Games row style", description: "Steam: the first game stays wide and selection moves along the row. Spotlight: the selected game stays wide at the left. Minimal: all cards stay small. PS5: square tiles along the top, with the game's title and Play button at the bottom.", menuLabel: "Games row style", rgOptions: [{ data: 'steam', label: 'Steam' }, { data: 'spotlight', label: 'Spotlight' }, { data: 'minimal', label: 'Minimal' }, { data: 'ps5', label: 'PS5' }], selectedOption: homeRowStyle, onChange: (option) => settings.setHomeRowStyle(option.data) })),
         grayUninstalled: (SP_JSX.jsx(DFL.ToggleField, { label: "Gray out uninstalled games", description: "Shows uninstalled Steam games in gray until selected. Turn off to keep their artwork in color.", checked: homeGrayUninstalled, onChange: (value) => settings.setHomeGrayUninstalled(value) })),
         wishlistDeals: (SP_JSX.jsx(DFL.ToggleField, { label: "Show wishlist deals", description: "Sends your Steam ID to Steam's public store to find games on sale from your wishlist. Off by default.", checked: wishlistDeals, onChange: (value) => settings.setWishlistDeals(value) })),
@@ -8159,12 +8170,24 @@ function statusCss() {
  * `cardScale` sizes the recents row (recentsLayout.recentsGeometry: 1.3 handheld, 1.6 docked).
  */
 function ps5HomeRules(cardScale) {
-    const p = ps5Geometry(recentsGeometry(cardScale));
-    const P = '.gh-root.gh-ps5';
+    return [...ps5ShapeRules(cardScale, false), ...ps5ShapeRules(cardScale, true)];
+}
+function ps5ShapeRules(cardScale, tall) {
+    const p = ps5Geometry(recentsGeometry(cardScale), tall);
+    const P = tall ? '.gh-root.gh-ps5.gh-ps5-tall' : '.gh-root.gh-ps5';
+    const ratio = tall ? '2 / 3' : '1 / 1';
+    if (tall)
+        return [
+            rule(`${P} .gh-recents`, `height: ${p.selectedH}px`),
+            rule(`${P} .gh-cap`, `aspect-ratio: ${ratio}`),
+            rule(`${P} .gh-cap.gh-cap-sel`, `aspect-ratio: ${ratio}`),
+            rule(`${P} .gh-cap-cover`, 'background-position: center'),
+            rule(`${P} .gh-sheet-toggle`, `top: calc(${p.top + p.selectedH + 14}px - var(--gh-top))`),
+        ];
     return [
         // Row along the top, as tall as the selected tile; tiles hang from its top edge.
         rule(`${P} .gh-recents`, `top: calc(${p.top}px - var(--gh-top)); height: ${p.wideW}px`),
-        rule(`${P} .gh-cap`, `height: auto; aspect-ratio: 1 / 1; border-radius: ${Math.round(p.capsuleH * 0.08)}px`),
+        rule(`${P} .gh-cap`, `height: auto; aspect-ratio: 1 / 1; border-radius: ${Math.round(p.capsuleW * 0.08)}px`),
         rule(`${P} .gh-cap.gh-cap-sel`, `height: auto; aspect-ratio: 1 / 1; border-radius: ${Math.round(p.wideW * 0.08)}px`),
         // The cover fills the square tile (cropped from the portrait), instead of a portrait strip on the right.
         rule(`${P} .gh-cap-cover`, 'left: 0; right: 0; width: 100%; background-position: center 30%'),
@@ -21461,7 +21484,7 @@ function SpotlightHome() {
     const [restore] = SP_REACT.useState(takeRestore);
     // Home is clean: the feed's tabs that are on (What's new, Friends, Recommended; settings feedTabs) are there (Down
     // reaches them) but stay out of sight until focus is in them. With none on Home has no feed.
-    const { homeStatusBar, gameLogo, homeRowStyle, playButtonStyle, homeDescription, homeGrayUninstalled, heroFit, feedTabs, homeTopBar } = useSettings();
+    const { homeStatusBar, gameLogo, homeRowStyle, playButtonStyle, homeDescription, homeGrayUninstalled, heroFit, feedTabs, homeTopBar, homeTileShape } = useSettings();
     const topBarRef = SP_REACT.useRef(null);
     const focusTopBar = () => {
         const first = topBarRef.current?.querySelector?.('.gh-top-chip') ?? null;
@@ -21941,7 +21964,8 @@ function SpotlightHome() {
     // How much further the raised view rises so its top margin equals its bottom margin (raised.solveRaiseDelta).
     const raiseDelta = solveRaiseDelta(logicalHeight, legend, scale);
     const geometry = SP_REACT.useMemo(() => recentsGeometry(scale), [scale]);
-    const rowGeometry = SP_REACT.useMemo(() => (homeRowStyle === 'ps5' ? ps5Geometry(geometry) : geometry), [geometry, homeRowStyle]);
+    const tallTiles = homeTileShape === 'portrait';
+    const rowGeometry = SP_REACT.useMemo(() => (homeRowStyle === 'ps5' ? ps5Geometry(geometry, tallTiles) : geometry), [geometry, homeRowStyle, tallTiles]);
     // Steam's row style centres the selection on the screen: the row starts at the row inset, so its visible width with
     // the same inset on the right puts the middle at the screen's.
     const rowViewport = canvas.logicalWidth - 2 * rowInset(side, tv);
@@ -21990,7 +22014,7 @@ function SpotlightHome() {
             return undefined;
         return keepSteamFocus(rootRef.current, RETURN_TIMINGS.hold);
     }, [contentUp, restore]);
-    return (SP_JSX.jsxs("div", { ref: rootRef, className: `gh-root${back ? ' gh-back' : ''}${heroFit === 'fit' ? ' gh-fit' : ''}${homeRowStyle === 'ps5' ? ' gh-ps5' : ''}${playButtonStyle !== 'colored' ? ' gh-play-glass' : ''}`, onPointerDown: onRootPointerDown, onPointerUp: onRootPointerUp, onPointerCancel: onRootPointerCancel, onWheel: onRootWheel, style: { '--glance-accent': accent, '--glance-accent-text': legibleAccent(accent), '--gh-dim': sheetUp ? DIM_SHEET : DIM_REST, '--gh-side': `${side}px`, '--gh-row': `${rowInset(side, tv)}px`, '--gh-pill': `${pillInset(tv)}px`, '--gh-bottom': `${legend}px`, '--gh-shift': `${stack.shift}px`, '--gh-raise': `${FEED_SHEET.raise + raiseDelta}px`, ...giveWayVars(give) }, children: [SP_JSX.jsx("style", { children: css }), enterOff && SP_JSX.jsx("style", { children: enterOff }), SP_JSX.jsx(HeroBackground, { appId: resolved ? shownGame?.appId ?? null : null, detailsVersion: data.detailsVersion, neighbours: heroNeighbours }), SP_JSX.jsx("div", { className: "gh-hero-open" }), SP_JSX.jsx("div", { className: "gh-scrim gh-scrim-dim" }), SP_JSX.jsx("div", { className: "gh-scrim gh-scrim-page" }), SP_JSX.jsxs("div", { className: "gh-canvas", style: canvasStyle(canvas, logicalHeight, Boolean(size)), children: [homeStatusBar && contentUp && homeTopBar === false && SP_JSX.jsx(GameStatusBar, { hidden: sheetUp }), homeTopBar !== false && contentUp && SP_JSX.jsx(HomeTopBar, { hidden: sheetUp, barRef: topBarRef, onDown: (evt) => {
+    return (SP_JSX.jsxs("div", { ref: rootRef, className: `gh-root${back ? ' gh-back' : ''}${heroFit === 'fit' ? ' gh-fit' : ''}${homeRowStyle === 'ps5' ? ` gh-ps5${homeTileShape === 'portrait' ? ' gh-ps5-tall' : ''}` : ''}${playButtonStyle !== 'colored' ? ' gh-play-glass' : ''}`, onPointerDown: onRootPointerDown, onPointerUp: onRootPointerUp, onPointerCancel: onRootPointerCancel, onWheel: onRootWheel, style: { '--glance-accent': accent, '--glance-accent-text': legibleAccent(accent), '--gh-dim': sheetUp ? DIM_SHEET : DIM_REST, '--gh-side': `${side}px`, '--gh-row': `${rowInset(side, tv)}px`, '--gh-pill': `${pillInset(tv)}px`, '--gh-bottom': `${legend}px`, '--gh-shift': `${stack.shift}px`, '--gh-raise': `${FEED_SHEET.raise + raiseDelta}px`, ...giveWayVars(give) }, children: [SP_JSX.jsx("style", { children: css }), enterOff && SP_JSX.jsx("style", { children: enterOff }), SP_JSX.jsx(HeroBackground, { appId: resolved ? shownGame?.appId ?? null : null, detailsVersion: data.detailsVersion, neighbours: heroNeighbours }), SP_JSX.jsx("div", { className: "gh-hero-open" }), SP_JSX.jsx("div", { className: "gh-scrim gh-scrim-dim" }), SP_JSX.jsx("div", { className: "gh-scrim gh-scrim-page" }), SP_JSX.jsxs("div", { className: "gh-canvas", style: canvasStyle(canvas, logicalHeight, Boolean(size)), children: [homeStatusBar && contentUp && homeTopBar === false && SP_JSX.jsx(GameStatusBar, { hidden: sheetUp }), homeTopBar !== false && contentUp && SP_JSX.jsx(HomeTopBar, { hidden: sheetUp, barRef: topBarRef, onDown: (evt) => {
                                 const button = Number(evt?.detail?.button);
                                 if (button !== 10)
                                     return;
@@ -34293,6 +34317,36 @@ const LIBRARY_CSS = `
     width: ${d(54)} !important;
     height: ${d(81)} !important;
 }
+
+/* Card shape (Square / Vertical): the selected game's cover on the left and the folder fans take the same shape. */
+html body .sgl-root.sgl-shape-portrait .sgl-poster-wrapper.sgl-poster-square {
+    aspect-ratio: 2 / 3 !important;
+    width: auto !important;
+    height: clamp(${d(220)}, 40vh, ${d(340)}) !important;
+    max-height: none !important;
+    max-width: 100% !important;
+}
+html body .sgl-root.sgl-shape-square .sgl-col-fan-card,
+html body .sgl-root.sgl-shape-square.sgl-compact .sgl-col-fan-card {
+    width: ${d(62)} !important;
+    height: ${d(62)} !important;
+}
+html body .sgl-root.sgl-shape-portrait .sgl-col-fan-card,
+html body .sgl-root.sgl-shape-portrait.sgl-compact .sgl-col-fan-card {
+    width: ${d(54)} !important;
+    height: ${d(81)} !important;
+}
+html body .sgl-root.sgl-shape-square .sgl-insp-col-card {
+    width: ${d(60)} !important;
+    height: ${d(60)} !important;
+}
+html body .sgl-root.sgl-shape-portrait .sgl-insp-col-card {
+    width: ${d(48)} !important;
+    height: ${d(72)} !important;
+}
+html body .sgl-root:is(.sgl-shape-square, .sgl-shape-portrait) :is(.sgl-col-fan-card, .sgl-insp-col-card) img {
+    object-fit: cover !important;
+}
 .sgl-root.sgl-compact .sgl-col-card-far-left {
     transform: translateX(${d(-44)}) translateY(${d(6)}) rotate(-14deg) scale(0.82) !important;
 }
@@ -37899,7 +37953,7 @@ function SpotlightLibrary({ mockGames, compact, fallbackTree }) {
         ? (activeCategory?.collections?.findIndex((c) => c.id === selectedCollectionId) ?? 0)
         : -1;
     const hltbHours = gameHltb?.status === 'found' ? gameHltb.times.main : null;
-    return (SP_JSX.jsxs(DFL.Focusable, { ref: rootRef, className: `sgl-root${sortFlash ? ' sh-sort-flash' : ''}${compact ? ' sgl-compact' : ''}${back ? ' sgl-back' : ''}${isLeaving ? ' sgl-leaving' : ''}${currentSettings.libraryStatusBar ? ' sgl-has-status-bar' : ''}${currentSettings.topTabBar ? ' sgl-top-tabs' : ''}`, "data-sgl-leaving": isLeaving ? 'true' : undefined, preferredFocus: !customizingCollection, noFocusRing: true, tabIndex: 0, style: {
+    return (SP_JSX.jsxs(DFL.Focusable, { ref: rootRef, className: `sgl-root sgl-shape-${['wide', 'portrait'].includes(currentSettings.libraryCardShape) ? currentSettings.libraryCardShape : 'square'}${sortFlash ? ' sh-sort-flash' : ''}${compact ? ' sgl-compact' : ''}${back ? ' sgl-back' : ''}${isLeaving ? ' sgl-leaving' : ''}${currentSettings.libraryStatusBar ? ' sgl-has-status-bar' : ''}${currentSettings.topTabBar ? ' sgl-top-tabs' : ''}`, "data-sgl-leaving": isLeaving ? 'true' : undefined, preferredFocus: !customizingCollection, noFocusRing: true, tabIndex: 0, style: {
             '--sgl-d': size ? `${canvas.scale}px` : undefined,
             '--sgl-top-inset': currentSettings.topTabBar ? '0px' : undefined,
             '--accent': gameAccent,
