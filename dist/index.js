@@ -15467,11 +15467,12 @@ const sgdbSquares = (() => {
         void callable('sgdb_squares')(account()).then((list) => {
             const next = new Set((list ?? []).map(Number));
             const changed = !ids || next.size !== ids.size || [...next].some((id) => !ids.has(id));
+            // Only a real change swaps the list (a new object each time redrew every card, and their pictures flickered).
+            if (!changed)
+                return;
             ids = next;
-            // A square set again (or removed) is read again.
             pictures.clear();
-            if (changed)
-                emit();
+            emit();
         }, () => undefined).finally(() => { loading = false; });
     };
     return {
@@ -30308,6 +30309,8 @@ const inFlightArt = new Map();
 const squareArtMemo = new Map();
 const squareInFlight = new Map();
 const sgdbSquareArtMemo = new Map();
+// A square set again or removed is looked up again.
+sgdbSquares.subscribe(() => sgdbSquareArtMemo.clear());
 /** Square cards: the game's SteamGridDB square capsule when it has one, else its capsule cropped (resolveSquareArt). */
 async function resolveSquareCardArt(game) {
     const cached = sgdbSquareArtMemo.get(game.appId);
