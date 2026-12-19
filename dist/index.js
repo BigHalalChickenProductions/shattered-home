@@ -15444,6 +15444,77 @@ function GameSourcePill({ label, doc, appId, active, children }) {
 /** Steam's 64-bit id of account 0 (individual accounts): a 64-bit id minus this is the 32-bit account id. */
 const STEAM_ID64_BASE = 76561197960265728n;
 /** The 32-bit account id for a 64-bit Steam id string; null when it is not one. */
+/**
+ * Square capsules from the SteamGridDB plugin (Hannah's fork): it keeps a square one per game beside Steam's vertical
+ * capsule, in Steam's grid folder (<appid>_square.png). Wherever Shattered Home shows square game art (the Library's
+ * Square cards, its cover and folder fans in Square, Home's square PS5 tiles), a game's square capsule comes first.
+ * The list is read from the backend at most every 30 s; each picture once, as a data: URL.
+ */
+const sgdbSquares = (() => {
+    let ids = null;
+    let at = 0;
+    let loading = false;
+    const pictures = new Map();
+    const listeners = new Set();
+    const account = () => accountIdOf(globalThis.App?.m_CurrentUser?.strSteamID) ?? null;
+    const emit = () => { for (const l of listeners)
+        l(); };
+    const refresh = () => {
+        if (loading || Date.now() - at < 30000)
+            return;
+        loading = true;
+        at = Date.now();
+        void callable('sgdb_squares')(account()).then((list) => {
+            const next = new Set((list ?? []).map(Number));
+            const changed = !ids || next.size !== ids.size || [...next].some((id) => !ids.has(id));
+            ids = next;
+            // A square set again (or removed) is read again.
+            pictures.clear();
+            if (changed)
+                emit();
+        }, () => undefined).finally(() => { loading = false; });
+    };
+    return {
+        get: () => ids,
+        has(appId) {
+            refresh();
+            return !!ids?.has(Number(appId));
+        },
+        picture(appId) {
+            const id = Number(appId);
+            if (!ids?.has(id))
+                return Promise.resolve(null);
+            let p = pictures.get(id);
+            if (!p) {
+                p = callable('sgdb_square')(account(), id).then((url) => (typeof url === 'string' && url.startsWith('data:image/') ? url : null), () => null);
+                pictures.set(id, p);
+            }
+            return p;
+        },
+        subscribe(l) {
+            listeners.add(l);
+            refresh();
+            return () => listeners.delete(l);
+        },
+    };
+})();
+/** A game's square capsule from the SteamGridDB plugin when `on`, as a URL; null while none (or not loaded yet). */
+function useSgdbSquare(appId, on) {
+    const ids = SP_REACT.useSyncExternalStore(sgdbSquares.subscribe, sgdbSquares.get, sgdbSquares.get);
+    const has = !!on && !!appId && !!ids?.has(Number(appId));
+    const [url, setUrl] = SP_REACT.useState(null);
+    SP_REACT.useEffect(() => {
+        if (!has) {
+            setUrl(null);
+            return undefined;
+        }
+        let live = true;
+        void sgdbSquares.picture(appId).then((u) => { if (live)
+            setUrl(u); });
+        return () => { live = false; };
+    }, [appId, has, ids]);
+    return has ? url : null;
+}
 function accountIdOf(steamId64) {
     if (typeof steamId64 !== 'string' || !/^\d{17}$/.test(steamId64))
         return null;
@@ -20077,7 +20148,11 @@ function greyedOut(game, enabled = true) {
  */
 const GameCapsule = SP_REACT.memo(function GameCapsule({ game, index, left, width, dim, wide, selected, hover, blur, box, onTap, grayUninstalled }) {
     const appId = game.appId;
-    const cover = SP_REACT.useMemo(() => urls(() => capsuleUrls(appId, browserStores)), [appId]);
+    const { homeRowStyle, homeTileShape } = useSettings();
+    const sgdbSquareUrl = useSgdbSquare(appId, homeRowStyle === 'ps5' && homeTileShape !== 'portrait');
+    const steamCover = SP_REACT.useMemo(() => urls(() => capsuleUrls(appId, browserStores)), [appId]);
+    // Square PS5 tiles: the SteamGridDB square capsule first, when the game has one.
+    const cover = SP_REACT.useMemo(() => (sgdbSquareUrl ? [sgdbSquareUrl, ...steamCover] : steamCover), [steamCover, sgdbSquareUrl]);
     const list = SP_REACT.useMemo(() => (wide ? wideArt(urls(() => landscapeUrls(appId, browserStores)), urls(() => heroUrls(appId, browserStores)), cover) : null), [appId, wide, cover]);
     const art = useCardArt(appId, list, box);
     return (SP_JSX.jsxs("div", { className: `gh-cap${wide ? ' gh-cap-wide' : ''}${selected ? ' gh-cap-sel' : ''}${hover ? ' gh-cap-hover' : ''}${greyedOut(game, grayUninstalled) ? ' gh-cap-off' : ''}`, "data-hover": `g${index}`, style: { left: `${left}px`, width: `${width}px`, opacity: 1 }, onClick: (event) => onTap(index, event), children: [SP_JSX.jsx(CapsuleArt, { cover: cover, art: art, blur: blur }), (game.isNew || game.demo) && (SP_JSX.jsxs("div", { className: "gh-cap-marks", children: [game.isNew && SP_JSX.jsx("div", { className: "gh-cap-new", children: tr('newMark') }), game.demo && SP_JSX.jsx("div", { className: "gh-cap-new", children: tr('demoMark') })] })), SP_JSX.jsx("div", { className: "gh-cap-bar" })] }));
@@ -30232,6 +30307,22 @@ const inFlightArt = new Map();
 // Square game cards (the "Game card shape" setting): their own art, the portrait capsule shown square.
 const squareArtMemo = new Map();
 const squareInFlight = new Map();
+const sgdbSquareArtMemo = new Map();
+/** Square cards: the game's SteamGridDB square capsule when it has one, else its capsule cropped (resolveSquareArt). */
+async function resolveSquareCardArt(game) {
+    const cached = sgdbSquareArtMemo.get(game.appId);
+    if (cached)
+        return cached;
+    if (sgdbSquares.has(game.appId)) {
+        const url = await sgdbSquares.picture(game.appId);
+        if (url) {
+            const res = { mode: 'banner', url, square: true };
+            sgdbSquareArtMemo.set(game.appId, res);
+            return res;
+        }
+    }
+    return resolveSquareArt(game);
+}
 registerArtworkCacheClearer(() => {
     cardArtMemo.clear();
     inFlightArt.clear();
@@ -30477,7 +30568,10 @@ const BannerCard = SP_REACT.memo(function BannerCard({ game, index, isFocused, a
     // Square and Vertical both use the tall capsule art (Vertical shows it whole, Square crops it).
     const squareCard = cardShape !== 'wide' && !game.isSoundtrack;
     const portraitCard = cardShape === 'portrait' && !game.isSoundtrack;
-    const memo = squareCard ? squareArtMemo : cardArtMemo;
+    // Square cards prefer the SteamGridDB square capsule (resolveSquareCardArt); Vertical keeps the tall capsule.
+    const sgdbIds = SP_REACT.useSyncExternalStore(sgdbSquares.subscribe, sgdbSquares.get, sgdbSquares.get);
+    const sgdbSquare = squareCard && !portraitCard && !!sgdbIds?.has(Number(game.appId));
+    const memo = sgdbSquare ? sgdbSquareArtMemo : squareCard ? squareArtMemo : cardArtMemo;
     // Initial state directly from memo: instantaneous if already visited!
     const [art, setArt] = SP_REACT.useState(() => memo.get(game.appId) ?? { mode: 'none' });
     SP_REACT.useEffect(() => {
@@ -30487,7 +30581,7 @@ const BannerCard = SP_REACT.memo(function BannerCard({ game, index, isFocused, a
             return;
         }
         let active = true;
-        (squareCard ? resolveSquareArt : resolveGameArt)(game).then((res) => {
+        (sgdbSquare ? resolveSquareCardArt : squareCard ? resolveSquareArt : resolveGameArt)(game).then((res) => {
             if (active) {
                 setArt(res);
             }
@@ -30495,7 +30589,7 @@ const BannerCard = SP_REACT.memo(function BannerCard({ game, index, isFocused, a
         return () => {
             active = false;
         };
-    }, [game.appId, game.landscapeUrl, game.heroUrl, game.logoUrl, game.capsuleUrl, game.isSoundtrack, artworkVersion, squareCard]);
+    }, [game.appId, game.landscapeUrl, game.heroUrl, game.logoUrl, game.capsuleUrl, game.isSoundtrack, artworkVersion, squareCard, sgdbSquare]);
     // Ensure focused card scrolls into view vertically within the grid panel (never scrolls parent layout)
     SP_REACT.useEffect(() => {
         if (isFocused && cardRef.current) {
@@ -30597,15 +30691,19 @@ const BannerCard = SP_REACT.memo(function BannerCard({ game, index, isFocused, a
 });
 function MiniCover$1({ game, className }) {
     const artworkVersion = useArtworkVersion();
+    const squareShape = !['wide', 'portrait'].includes(useSettings().libraryCardShape);
+    const sgdbSquareUrl = useSgdbSquare(game?.appId, squareShape && !game?.isSoundtrack);
     const candidates = SP_REACT.useMemo(() => {
         if (!game)
             return [];
+        if (sgdbSquareUrl)
+            return [sgdbSquareUrl];
         if (game.capsuleUrl)
             return [game.capsuleUrl];
         if (game.isSoundtrack)
             return squareSoundtrackUrls(game.appId, browserStores);
         return capsuleUrls(game.appId, browserStores);
-    }, [game, artworkVersion]);
+    }, [game, artworkVersion, sgdbSquareUrl]);
     const [src, setSrc] = SP_REACT.useState(candidates[0] ?? '');
     const [idx, setIdx] = SP_REACT.useState(0);
     const [hasError, setHasError] = SP_REACT.useState(false);
@@ -31127,6 +31225,8 @@ function InspectorFanCover({ game, className }) {
 }
 function InspectorGameCover({ game, onOpen }) {
     const artworkVersion = useArtworkVersion();
+    const squareShape = !['wide', 'portrait'].includes(useSettings().libraryCardShape);
+    const sgdbSquareUrl = useSgdbSquare(game.appId, squareShape && !game.isSoundtrack);
     // The cover last shown: kept under the next game's until that one has loaded, so a fast scroll never shows the
     // empty (black) frame between them.
     const lastShown = SP_REACT.useRef('');
@@ -31145,6 +31245,8 @@ function InspectorGameCover({ game, onOpen }) {
     }, [game.appId, game.isSoundtrack]);
     // 1. Primary: Square cover for soundtracks (1:1), Vertical capsule art for games (2:3)
     const posterCandidates = SP_REACT.useMemo(() => {
+        if (sgdbSquareUrl)
+            return [sgdbSquareUrl];
         if (game.capsuleUrl)
             return [game.capsuleUrl];
         const cached = getCachedCoverUrl(game.appId);
@@ -31156,7 +31258,7 @@ function InspectorGameCover({ game, onOpen }) {
             return found?.square && found.url ? [...new Set([found.url, ...list])] : list;
         }
         return capsuleUrls(game.appId, browserStores);
-    }, [game.appId, game.capsuleUrl, game.isSoundtrack, artworkVersion, soundtrackArtTick]);
+    }, [game.appId, game.capsuleUrl, game.isSoundtrack, artworkVersion, soundtrackArtTick, sgdbSquareUrl]);
     const [posterState, setPosterState] = SP_REACT.useState(() => ({ appId: game.appId, idx: 0, error: posterCandidates.length === 0, loaded: Boolean(getCachedCoverUrl(game.appId)) }));
     SP_REACT.useEffect(() => {
         setPosterState({ appId: game.appId, idx: 0, error: posterCandidates.length === 0, loaded: Boolean(getCachedCoverUrl(game.appId)) });
@@ -31374,7 +31476,9 @@ function LibraryInspector({ game, collection, isCollectionView = false, accent, 
 
 function MiniCover({ game, className }) {
     const [hasError, setHasError] = SP_REACT.useState(false);
-    const src = game?.capsuleUrl ?? '';
+    const squareShape = !['wide', 'portrait'].includes(useSettings().libraryCardShape);
+    const sgdbSquareUrl = useSgdbSquare(game?.appId, squareShape && !game?.isSoundtrack);
+    const src = sgdbSquareUrl ?? game?.capsuleUrl ?? '';
     if (!game || !src || hasError) {
         return (SP_JSX.jsx("div", { className: `sgl-col-fan-card ${className}`, children: SP_JSX.jsx("div", { style: { width: '100%', height: '100%', background: '#1c2433', display: 'flex', alignItems: 'center', justifyContent: 'center' }, children: SP_JSX.jsx(FaFolder, { size: 18, color: "rgba(255,255,255,0.4)" }) }) }));
     }

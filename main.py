@@ -118,6 +118,13 @@ class Plugin(GlanceMethods):
     async def media_delete(self, path: str):
         return await asyncio.to_thread(media.delete_screenshot, decky.DECKY_USER_HOME, path)
 
+    async def sgdb_squares(self, account=None):
+        # Square capsules kept by the SteamGridDB plugin fork (one per game, beside Steam's vertical capsule).
+        return await asyncio.to_thread(media.square_capsules, decky.DECKY_USER_HOME, account)
+
+    async def sgdb_square(self, account=None, appid=0):
+        return await asyncio.to_thread(media.square_capsule, decky.DECKY_USER_HOME, account, appid)
+
     async def media_picture(self, path: str):
         return await asyncio.to_thread(media.full_picture, decky.DECKY_USER_HOME, path)
 

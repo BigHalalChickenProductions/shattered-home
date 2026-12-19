@@ -105,3 +105,47 @@ def delete_screenshot(home: str, path: str) -> bool:
     except OSError:
         pass
     return True
+
+
+# ---- Square capsules from the SteamGridDB plugin (Hannah's fork) ------------------------------------------------------
+# It keeps a square capsule per game beside Steam's own (vertical) one: userdata/<account>/config/grid/<appid>_square.png.
+MAX_SQUARE_BYTES = 8 * 1024 * 1024
+
+
+def _grid_dirs(home: str, account: str | int | None) -> list[str]:
+    dirs = [os.path.join(u, "config", "grid") for u in _userdata(home)]
+    if account:
+        mine = [d for d in dirs if os.path.basename(os.path.dirname(os.path.dirname(d))) == str(account)]
+        if mine:
+            return mine
+    return dirs
+
+
+def square_capsules(home: str, account: str | int | None = None) -> list[int]:
+    """The games with a square capsule from the SteamGridDB plugin."""
+    out: set[int] = set()
+    for grid in _grid_dirs(home, account):
+        for path in glob.glob(os.path.join(grid, "*_square.png")):
+            stem = os.path.basename(path)[: -len("_square.png")]
+            if stem.isdigit():
+                out.add(int(stem))
+    return sorted(out)
+
+
+def square_capsule(home: str, account: str | int | None, appid: int) -> str | None:
+    """One game's square capsule as a data: URL, or None."""
+    try:
+        appid = int(appid)
+    except (TypeError, ValueError):
+        return None
+    for grid in _grid_dirs(home, account):
+        path = os.path.join(grid, f"{appid}_square.png")
+        if os.path.isfile(path):
+            url = _data_url(path, MAX_SQUARE_BYTES)
+            if url:
+                # The file may hold a JPEG, WebP or GIF under the .png name: label it by its first bytes.
+                head = base64.b64decode(url.split(",", 1)[1][:24])
+                kind = ("image/jpeg" if head[:3] == b"\xff\xd8\xff" else "image/webp" if head[8:12] == b"WEBP"
+                        else "image/gif" if head[:4] == b"GIF8" else "image/png")
+                return f"data:{kind};base64," + url.split(",", 1)[1]
+    return None
