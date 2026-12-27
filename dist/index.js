@@ -23279,35 +23279,75 @@ function GameBackgroundHidesBar() {
  */
 const STEAM_LABEL = '.basicgamecarousel_CarouselGameLabelWrapper, .bxuznikjijI-';
 const STEAM_LABEL_MESSAGE = '.appportrait_Message, ._7binBMtXv2E-';
+const STEAM_LABEL_TEXT = '.appportrait_PortraitMessage, .UezQQmp7WEg-';
+// The title's text is hidden from the moment a title appears (no flash of the name before the logo), and comes back
+// only for a game with no logo (.sh-no-logo). The logo sits above the line under it (playtime, "not installed").
 const STEAM_HOME_LOGO_CSS = `
-.sh-steam-logo { display: block; max-width: min(42vw, 520px); max-height: 120px; width: auto; height: auto; object-fit: contain;
-  object-position: left bottom; margin: 0 0 6px; filter: drop-shadow(0 2px 10px rgba(0,0,0,.55)); pointer-events: none; }
-:is(${STEAM_LABEL}).sh-has-logo :is(${STEAM_LABEL_MESSAGE}) { display: none !important; }
-:is(${STEAM_LABEL})[style*="center"] .sh-steam-logo, :is(${STEAM_LABEL}).sh-center .sh-steam-logo { margin-left: auto; margin-right: auto; object-position: center bottom; }
+:is(${STEAM_LABEL}):not(.sh-no-logo) :is(${STEAM_LABEL_MESSAGE}) { display: none !important; }
+:is(${STEAM_LABEL}) :is(${STEAM_LABEL_TEXT}) { display: flex !important; flex-direction: column !important; align-items: flex-start !important; }
+:is(${STEAM_LABEL}).sh-center :is(${STEAM_LABEL_TEXT}) { align-items: center !important; }
+.sh-steam-logo { display: block; width: auto; height: auto; max-width: min(46vw, 600px); max-height: clamp(100px, 19vh, 170px);
+  object-fit: contain; object-position: left bottom; margin: 0 0 8px; filter: drop-shadow(0 2px 12px rgba(0,0,0,.6)); pointer-events: none; }
+.sh-steam-logo:not([src]), .sh-steam-logo[data-loading] { visibility: hidden; }
+:is(${STEAM_LABEL}).sh-center .sh-steam-logo { object-position: center bottom; }
 `;
+/** A Steam element's game id from React: the nearest component above it whose props name an app. 0 if none. */
+function appIdFromFiber(el) {
+    try {
+        const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
+        let fiber = key ? el[key] : null;
+        for (let i = 0; fiber && i < 40; i++, fiber = fiber.return) {
+            const p = fiber.memoizedProps;
+            const id = p?.app?.appid ?? p?.overview?.appid ?? p?.appOverview?.appid ?? p?.appid ?? p?.appId;
+            if (Number(id) > 0)
+                return Number(id);
+        }
+    }
+    catch { /* not readable */ }
+    return 0;
+}
 function appIdOfLabel(label) {
-    const card = label.parentElement;
-    for (const img of card?.querySelectorAll?.('img') ?? []) {
-        const src = img.getAttribute('src') ?? '';
-        const m = /\/(?:assets|apps)\/(\d+)\//.exec(src) ?? /\/customimages\/(\d+)p\./.exec(src);
-        if (m)
-            return Number(m[1]);
+    const fromReact = appIdFromFiber(label);
+    if (fromReact)
+        return fromReact;
+    // Fallback: a cover picture near the title (its address holds the id: assets, a custom capsule or banner).
+    for (let box = label.parentElement, i = 0; box && i < 4; box = box.parentElement, i++) {
+        // Only a box holding this one title (a box shared with other games' titles would give the wrong game).
+        if (box.querySelectorAll(STEAM_LABEL).length > 1)
+            break;
+        for (const img of box.querySelectorAll('img')) {
+            const src = img.getAttribute('src') ?? '';
+            const m = /\/(?:assets|apps)\/(\d+)\//.exec(src) ?? /\/customimages\/(\d+)[a-z_]*\./i.exec(src);
+            if (m)
+                return Number(m[1]);
+        }
     }
     return 0;
 }
+/** Logo addresses that loaded, per game, so a game seen before shows its logo at once. */
+const steamLogoFound = new Map();
 function placeSteamLogo(label) {
     if (label.closest('.gh-root'))
         return;
     const appId = appIdOfLabel(label);
-    let logo = label.querySelector(':scope img.sh-steam-logo');
-    if (!appId) {
+    const text = label.querySelector(STEAM_LABEL_TEXT) ?? label.firstElementChild ?? label;
+    let logo = label.querySelector('img.sh-steam-logo');
+    const noLogo = () => {
         logo?.remove();
-        label.classList.remove('sh-has-logo');
+        label.classList.add('sh-no-logo');
+    };
+    if (!appId) {
+        noLogo();
         return;
     }
     if (logo && logo.dataset.appid === String(appId))
         return;
-    const urls = (() => {
+    const known = steamLogoFound.get(appId);
+    if (known === null) {
+        noLogo();
+        return;
+    }
+    const urls = known ? [known] : (() => {
         try {
             return logoUrls(appId, browserStores);
         }
@@ -23316,31 +23356,39 @@ function placeSteamLogo(label) {
         }
     })();
     if (!urls.length) {
-        logo?.remove();
-        label.classList.remove('sh-has-logo');
+        steamLogoFound.set(appId, null);
+        noLogo();
         return;
     }
+    label.classList.remove('sh-no-logo');
+    label.classList.toggle('sh-center', getComputedStyle(label).justifyContent === 'center');
     if (!logo) {
         logo = label.ownerDocument.createElement('img');
         logo.className = 'sh-steam-logo';
         logo.alt = '';
-        const host = label.firstElementChild ?? label;
-        host.insertBefore(logo, host.firstChild);
     }
-    // The centred (Shelf) layout centres the logo too.
-    label.classList.toggle('sh-center', getComputedStyle(label).justifyContent === 'center');
+    if (logo.parentElement !== text)
+        text.insertBefore(logo, text.firstChild);
     logo.dataset.appid = String(appId);
+    logo.setAttribute('data-loading', '');
     let at = 0;
     const tryNext = () => {
+        if (logo.dataset.appid !== String(appId))
+            return;
         if (at >= urls.length) {
-            logo.remove();
-            label.classList.remove('sh-has-logo');
+            steamLogoFound.set(appId, null);
+            noLogo();
             return;
         }
         logo.src = urls[at++];
     };
     logo.onerror = tryNext;
-    logo.onload = () => label.classList.add('sh-has-logo');
+    logo.onload = () => {
+        if (logo.dataset.appid !== String(appId))
+            return;
+        steamLogoFound.set(appId, logo.src);
+        logo.removeAttribute('data-loading');
+    };
     tryNext();
 }
 function SteamHomeLogos() {
@@ -23351,13 +23399,15 @@ function SteamHomeLogos() {
         if (!doc || steamHomeLogos === false)
             return undefined;
         const win = doc.defaultView;
-        const scan = coalesced(() => {
+        const scan = () => {
             for (const label of doc.querySelectorAll(STEAM_LABEL))
                 placeSteamLogo(label);
-        }, 120);
+        };
+        // Right away (an observer runs before the screen is drawn), so a new title never shows its name first.
         const observer = win?.MutationObserver ? new win.MutationObserver((records) => {
-            // Our own logo going in is not a change to look at again.
-            if (records.every((r) => [...r.addedNodes].every((n) => n.classList?.contains?.('sh-steam-logo')) && r.removedNodes.length === 0 && r.type === 'childList'))
+            if (records.every((r) => r.type === 'childList' && r.removedNodes.length === 0 && [...r.addedNodes].every((n) => n.classList?.contains?.('sh-steam-logo'))))
+                return;
+            if (records.every((r) => r.type === 'attributes' && r.target?.classList?.contains?.('sh-steam-logo')))
                 return;
             scan();
         }) : null;
@@ -23365,11 +23415,10 @@ function SteamHomeLogos() {
         scan();
         return () => {
             observer?.disconnect();
-            scan.cancel();
             for (const el of doc.querySelectorAll('img.sh-steam-logo'))
                 el.remove();
-            for (const el of doc.querySelectorAll('.sh-has-logo'))
-                el.classList.remove('sh-has-logo');
+            for (const el of doc.querySelectorAll('.sh-no-logo, .sh-center'))
+                el.classList.remove('sh-no-logo', 'sh-center');
         };
     }, [doc, steamHomeLogos]);
     return SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx("span", { ref: marker, style: { display: 'none' } }), steamHomeLogos !== false && SP_JSX.jsx("style", { children: STEAM_HOME_LOGO_CSS })] });
