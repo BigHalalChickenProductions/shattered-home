@@ -3630,7 +3630,7 @@ function readScreensaverOptions(raw) {
 }
 
 const KEY$2 = 'settings';
-const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true, appsPage: true, weatherPage: true, volumeSlider: true, glanceLibrary: true, pillSearch: true, pillLabels: true, searchStore: true, searchFriends: true, searchKeyboard: true, searchRecents: true, appsColumns: 7, appsOffHome: true, weatherPill: true, weatherUnits: 'auto', statusBatteryPercent: true, statusControllers: true, statusDownloads: true, volumePercent: true, volumeHold: 2, volumeInGames: false, ssBlur: true, ssRound: false, weatherInApps: false, homePlayers: true, mediaPage: true, mediaStyle: 'new', mediaRecordings: true, haptics: true, hapticStrength: 'medium', hapticMethod: 'auto', hideFooter: false, achievementToast: true, achievementRarity: true, achievementGame: true, achievementPlace: 'top', achievementSeconds: 5, achievementArtColor: true, cloudButton: false, homeTileShape: 'square' };
+const DEFAULTS = { enabled: true, autoPreload: true, spotlightHome: false, wishlistDeals: false, cleanPage: false, homeStatusBar: true, statusAvatar: false, gameLogo: false, homeRow: RECENT_ROW, homeRowSort: 'lastPlayed', homeRowStyle: 'steam', playButtonStyle: 'glass', homeDescription: 'glass', launchAnimation: true, backAnimation: true, gameSheet: true, openAnimation: 'smooth', homeGrayUninstalled: true, heroFit: 'fill', feedTabs: FEED_TABS_DEFAULT, screensaver: SCREENSAVER_DEFAULTS, steamSettingsStyle: true, appsCollection: '', homeTopBar: true, menuApps: true, menuWeather: false, searchPage: true, appsPage: true, weatherPage: true, volumeSlider: true, glanceLibrary: true, pillSearch: true, pillLabels: true, searchStore: true, searchFriends: true, searchKeyboard: true, searchRecents: true, appsColumns: 7, appsOffHome: true, weatherPill: true, weatherUnits: 'auto', statusBatteryPercent: true, statusControllers: true, statusDownloads: true, volumePercent: true, volumeHold: 2, volumeInGames: false, ssBlur: true, ssRound: false, weatherInApps: false, homePlayers: true, mediaPage: true, mediaStyle: 'new', mediaRecordings: true, haptics: true, hapticStrength: 'medium', hapticMethod: 'auto', hideFooter: false, achievementToast: true, achievementRarity: true, achievementGame: true, achievementPlace: 'top', achievementSeconds: 5, achievementArtColor: true, cloudButton: false, homeTileShape: 'square', steamHomeLogos: true };
 function createSettingsStore(kv) {
     let current = { ...DEFAULTS };
     let retained = {};
@@ -3665,7 +3665,7 @@ function createSettingsStore(kv) {
                 weatherPage: pick('weatherPage'),
                 volumeSlider: pick('volumeSlider'),
                 glanceLibrary: pick('glanceLibrary'),
-                ...Object.fromEntries(['pillSearch', 'pillLabels', 'searchStore', 'searchFriends', 'searchKeyboard', 'searchRecents', 'appsOffHome', 'weatherPill', 'statusBatteryPercent', 'statusControllers', 'statusDownloads', 'volumePercent', 'volumeInGames', 'ssBlur', 'ssRound', 'weatherInApps', 'haptics', 'homePlayers', 'mediaPage', 'mediaRecordings', 'hideFooter', 'achievementToast', 'achievementRarity', 'achievementGame', 'achievementArtColor', 'cloudButton'].map((k) => [k, pick(k)])),
+                ...Object.fromEntries(['pillSearch', 'pillLabels', 'searchStore', 'searchFriends', 'searchKeyboard', 'searchRecents', 'appsOffHome', 'weatherPill', 'statusBatteryPercent', 'statusControllers', 'statusDownloads', 'volumePercent', 'volumeInGames', 'ssBlur', 'ssRound', 'weatherInApps', 'haptics', 'homePlayers', 'mediaPage', 'mediaRecordings', 'hideFooter', 'achievementToast', 'achievementRarity', 'achievementGame', 'achievementArtColor', 'cloudButton', 'steamHomeLogos'].map((k) => [k, pick(k)])),
                 appsColumns: [5, 6, 7, 8].includes(raw?.appsColumns) ? raw.appsColumns : DEFAULTS.appsColumns,
                 weatherUnits: raw?.weatherUnits === 'f' || raw?.weatherUnits === 'c' ? raw.weatherUnits : 'auto',
                 volumeHold: [1, 2, 3, 4].includes(raw?.volumeHold) ? raw.volumeHold : DEFAULTS.volumeHold,
@@ -4572,7 +4572,7 @@ function SettingsPanel() {
     const pickRow = (key, label, description, options) => SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label, description, menuLabel: label, rgOptions: options.map(([data, text]) => ({ data, label: text })), selectedOption: opts[key], onChange: (o) => void settings.setOption(key, o.data).then(() => { if (key === 'weatherUnits') { weatherFull = null; weatherFullAt = 0; void loadWeather(true); } }) }) }, key);
     return (SP_JSX.jsxs(SP_JSX.Fragment, { children: [
         SP_JSX.jsx(SettingsFolder, { id: "game", title: "Game page", master: { label: "Shattered Home game page", description: "Steam's game page with the Shattered Home look: big art, the Play pill, your stats and HowLongToBeat.", checked: enabled, onChange: (value) => settings.setEnabled(value) }, children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Launch animation", description: "On: when a game starts, its logo glides to the middle over its darkened art, with \"Launching\". Off: Steam's own launch screen.", checked: launchAnimation, onChange: (value) => settings.setLaunchAnimation(value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Game sheet", description: "On: Down from the bottom of a game's page raises a sheet with its trailers and screenshots, your stuff, community content and game info, in place of Steam's tabs. Off: Steam's tabs.", checked: gameSheet, onChange: (value) => settings.setGameSheet(value) }) }), enabled && (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Clean look", description: "One row at the bottom: Play, your stats and the store, over the full art. No description or HowLongToBeat cards.", checked: cleanPage, onChange: (value) => settings.setCleanPage(value) }) })), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: "Game logo", description: "Shows the game's logo instead of its name, on Home and the game page. A game without a logo keeps its name.", checked: gameLogo, onChange: (value) => settings.setGameLogo(value) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label: "Hero art", description: HERO_FIT_COPY[heroFit], menuLabel: "Hero art", rgOptions: HERO_FITS.map((fit) => ({ data: fit, label: fit === 'fill' ? 'Fill' : 'Fit' })), selectedOption: heroFit, onChange: (option) => settings.setHeroFit(option.data) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label: "Play button", description: playButtonStyle === 'colored' ? "Colored: filled with the game's colour, as before." : "Glass: see-through, like the game page's other buttons.", menuLabel: "Play button", rgOptions: [{ data: 'glass', label: 'Glass' }, { data: 'colored', label: 'Colored' }], selectedOption: playButtonStyle, onChange: (option) => settings.setPlayButtonStyle(option.data) }) })] }),
-        SP_JSX.jsx(SettingsFolder, { id: "home", title: "Home page", master: { label: "Spotlight Home", description: "Replaces Steam's Home screen with Shattered Home's: your games row over full-screen art, the news and friends sheet below.", checked: spotlightHome, onChange: (value) => settings.setSpotlightHome(value) }, children: [...spotRows.map((r) => (SP_JSX.jsx(DFL.PanelSectionRow, { children: spotlightRow[r] }, r))), tog('homePlayers', "Players now", "A small pill by the selected game: how many people are playing it right now (Steam games)."), tog('cloudButton', "Cloud saves button", "The round cloud button by Play (on Home and on the game page). Off: hidden.", false)] }),
+        SP_JSX.jsx(SettingsFolder, { id: "home", title: "Home page", master: { label: "Spotlight Home", description: "Replaces Steam's Home screen with Shattered Home's: your games row over full-screen art, the news and friends sheet below.", checked: spotlightHome, onChange: (value) => settings.setSpotlightHome(value) }, children: [...spotRows.map((r) => (SP_JSX.jsx(DFL.PanelSectionRow, { children: spotlightRow[r] }, r))), tog('homePlayers', "Players now", "A small pill by the selected game: how many people are playing it right now (Steam games)."), tog('cloudButton', "Cloud saves button", "The round cloud button by Play (on Home and on the game page). Off: hidden.", false), tog('steamHomeLogos', "Logos on Steam's Home", "With Shattered Home's Home off (say, for a CSS theme such as Float): Steam's own Home shows the focused game's logo in place of its name.")] }),
         SP_JSX.jsx(GlanceLibrarySettings, {}),
         SP_JSX.jsx(SettingsFolder, { id: "pill", title: "Home's top pill", master: { label: "Search, Apps and weather pill", description: "A pill at the top-left of Home. Press Up from the games to reach it.", checked: homeTopBar !== false, onChange: (value) => settings.setHomeTopBar(value) }, children: [
             tog('pillSearch', "Search", "The Search button in the pill."),
@@ -23271,6 +23271,109 @@ function GameBackgroundHidesBar() {
     }, [doc]);
     return SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx("span", { ref: marker, style: { display: 'none' } }), hide && SP_JSX.jsx("style", { children: '.gg-status-host { visibility: hidden !important; }' })] });
 }
+/**
+ * Logos on Steam's own Home (setting "Logos on Steam's Home"), for when Shattered Home's Home is off and a CSS theme
+ * (Float, for one) styles Steam's: the focused game's title over the row becomes its logo, the same art the game page
+ * shows (logoUrls: custom/SteamGridDB first). Its playtime line stays; a game with no logo keeps its name. The game is
+ * read from the title's own card (its cover's address holds the app id).
+ */
+const STEAM_LABEL = '.basicgamecarousel_CarouselGameLabelWrapper, .bxuznikjijI-';
+const STEAM_LABEL_MESSAGE = '.appportrait_Message, ._7binBMtXv2E-';
+const STEAM_HOME_LOGO_CSS = `
+.sh-steam-logo { display: block; max-width: min(42vw, 520px); max-height: 120px; width: auto; height: auto; object-fit: contain;
+  object-position: left bottom; margin: 0 0 6px; filter: drop-shadow(0 2px 10px rgba(0,0,0,.55)); pointer-events: none; }
+:is(${STEAM_LABEL}).sh-has-logo :is(${STEAM_LABEL_MESSAGE}) { display: none !important; }
+:is(${STEAM_LABEL})[style*="center"] .sh-steam-logo, :is(${STEAM_LABEL}).sh-center .sh-steam-logo { margin-left: auto; margin-right: auto; object-position: center bottom; }
+`;
+function appIdOfLabel(label) {
+    const card = label.parentElement;
+    for (const img of card?.querySelectorAll?.('img') ?? []) {
+        const src = img.getAttribute('src') ?? '';
+        const m = /\/(?:assets|apps)\/(\d+)\//.exec(src) ?? /\/customimages\/(\d+)p\./.exec(src);
+        if (m)
+            return Number(m[1]);
+    }
+    return 0;
+}
+function placeSteamLogo(label) {
+    if (label.closest('.gh-root'))
+        return;
+    const appId = appIdOfLabel(label);
+    let logo = label.querySelector(':scope img.sh-steam-logo');
+    if (!appId) {
+        logo?.remove();
+        label.classList.remove('sh-has-logo');
+        return;
+    }
+    if (logo && logo.dataset.appid === String(appId))
+        return;
+    const urls = (() => {
+        try {
+            return logoUrls(appId, browserStores);
+        }
+        catch {
+            return [];
+        }
+    })();
+    if (!urls.length) {
+        logo?.remove();
+        label.classList.remove('sh-has-logo');
+        return;
+    }
+    if (!logo) {
+        logo = label.ownerDocument.createElement('img');
+        logo.className = 'sh-steam-logo';
+        logo.alt = '';
+        const host = label.firstElementChild ?? label;
+        host.insertBefore(logo, host.firstChild);
+    }
+    // The centred (Shelf) layout centres the logo too.
+    label.classList.toggle('sh-center', getComputedStyle(label).justifyContent === 'center');
+    logo.dataset.appid = String(appId);
+    let at = 0;
+    const tryNext = () => {
+        if (at >= urls.length) {
+            logo.remove();
+            label.classList.remove('sh-has-logo');
+            return;
+        }
+        logo.src = urls[at++];
+    };
+    logo.onerror = tryNext;
+    logo.onload = () => label.classList.add('sh-has-logo');
+    tryNext();
+}
+function SteamHomeLogos() {
+    const { steamHomeLogos } = useSettings();
+    const [doc, setDoc] = SP_REACT.useState(null);
+    const marker = SP_REACT.useCallback((el) => { if (el) setDoc(el.ownerDocument); }, []);
+    SP_REACT.useEffect(() => {
+        if (!doc || steamHomeLogos === false)
+            return undefined;
+        const win = doc.defaultView;
+        const scan = coalesced(() => {
+            for (const label of doc.querySelectorAll(STEAM_LABEL))
+                placeSteamLogo(label);
+        }, 120);
+        const observer = win?.MutationObserver ? new win.MutationObserver((records) => {
+            // Our own logo going in is not a change to look at again.
+            if (records.every((r) => [...r.addedNodes].every((n) => n.classList?.contains?.('sh-steam-logo')) && r.removedNodes.length === 0 && r.type === 'childList'))
+                return;
+            scan();
+        }) : null;
+        observer?.observe(doc.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] });
+        scan();
+        return () => {
+            observer?.disconnect();
+            scan.cancel();
+            for (const el of doc.querySelectorAll('img.sh-steam-logo'))
+                el.remove();
+            for (const el of doc.querySelectorAll('.sh-has-logo'))
+                el.classList.remove('sh-has-logo');
+        };
+    }, [doc, steamHomeLogos]);
+    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx("span", { ref: marker, style: { display: 'none' } }), steamHomeLogos !== false && SP_JSX.jsx("style", { children: STEAM_HOME_LOGO_CSS })] });
+}
 function SteamWideBars() {
     const { homeStatusBar, volumeSlider, hideFooter, cloudButton } = useSettings();
     const viewing = SP_REACT.useSyncExternalStore(fullScreenView.subscribe, fullScreenView.get);
@@ -23296,7 +23399,7 @@ function SteamWideBars() {
             cloudRow = null;
         }
     }
-    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [footer && SP_JSX.jsx("style", { children: `${footer} { display: none !important; }` }), cloudRow && SP_JSX.jsx("style", { children: `${cloudRow} { display: none !important; }` }), (viewing || launching) && SP_JSX.jsx("style", { children: '.gg-status-host { visibility: hidden !important; }' }), homeStatusBar && SP_JSX.jsx(GameStatusBar, { global: true }), volumeSlider !== false && SP_JSX.jsx(VolumeFlash, {}), SP_JSX.jsx(InGameVolumeHidesBar, {}), SP_JSX.jsx(AchievementToast, {}), SP_JSX.jsx(GameToastHidesBar, {}), SP_JSX.jsx(GameBackgroundHidesBar, {}), SP_JSX.jsx(HapticsOnNavigation, {})] });
+    return SP_JSX.jsxs(SP_JSX.Fragment, { children: [footer && SP_JSX.jsx("style", { children: `${footer} { display: none !important; }` }), cloudRow && SP_JSX.jsx("style", { children: `${cloudRow} { display: none !important; }` }), (viewing || launching) && SP_JSX.jsx("style", { children: '.gg-status-host { visibility: hidden !important; }' }), homeStatusBar && SP_JSX.jsx(GameStatusBar, { global: true }), volumeSlider !== false && SP_JSX.jsx(VolumeFlash, {}), SP_JSX.jsx(InGameVolumeHidesBar, {}), SP_JSX.jsx(AchievementToast, {}), SP_JSX.jsx(GameToastHidesBar, {}), SP_JSX.jsx(GameBackgroundHidesBar, {}), SP_JSX.jsx(SteamHomeLogos, {}), SP_JSX.jsx(HapticsOnNavigation, {})] });
 }
 // ---- Shattered Home: Apps (a page in Steam's main menu showing one Steam collection as a square grid) ----
 const APPS_ROUTE = '/shattered-home/apps';
