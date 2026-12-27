@@ -23286,7 +23286,9 @@ const STEAM_HOME_LOGO_CSS = `
 :is(${STEAM_LABEL}):not(.sh-no-logo) :is(${STEAM_LABEL_MESSAGE}) { display: none !important; }
 :is(${STEAM_LABEL}) :is(${STEAM_LABEL_TEXT}) { display: flex !important; flex-direction: column !important; align-items: flex-start !important; }
 :is(${STEAM_LABEL}).sh-center :is(${STEAM_LABEL_TEXT}) { align-items: center !important; }
-.sh-steam-logo { display: block; width: auto; height: auto; max-width: min(46vw, 600px); max-height: clamp(100px, 19vh, 170px);
+.sh-steam-logo { display: block; width: auto; height: auto;
+  max-width: calc(min(48vw, 620px) / var(--sh-logo-scale, 1)); max-height: calc(clamp(120px, 21vh, 180px) / var(--sh-logo-scale, 1));
+  min-height: calc(min(14vh, 110px) / var(--sh-logo-scale, 1));
   object-fit: contain; object-position: left bottom; margin: 0 0 8px; filter: drop-shadow(0 2px 12px rgba(0,0,0,.6)); pointer-events: none; }
 .sh-steam-logo:not([src]), .sh-steam-logo[data-loading] { visibility: hidden; }
 :is(${STEAM_LABEL}).sh-center .sh-steam-logo { object-position: center bottom; }
@@ -23340,8 +23342,17 @@ function placeSteamLogo(label) {
         noLogo();
         return;
     }
-    if (logo && logo.dataset.appid === String(appId))
+    if (logo && logo.dataset.appid === String(appId)) {
+        try {
+            const shown = label.getBoundingClientRect().width;
+            const scale = label.offsetWidth > 0 && shown > 0 ? shown / label.offsetWidth : 1;
+            const value = String(Math.round(Math.min(Math.max(scale, 0.2), 3) * 1000) / 1000);
+            if (label.style.getPropertyValue('--sh-logo-scale') !== value)
+                label.style.setProperty('--sh-logo-scale', value);
+        }
+        catch { /* keep the last size */ }
         return;
+    }
     const known = steamLogoFound.get(appId);
     if (known === null) {
         noLogo();
@@ -23361,6 +23372,15 @@ function placeSteamLogo(label) {
         return;
     }
     label.classList.remove('sh-no-logo');
+    // Steam (and themes like Float) draw the row shrunk: size the logo for the screen, not for the shrunk row.
+    try {
+        const shown = label.getBoundingClientRect().width;
+        const scale = label.offsetWidth > 0 && shown > 0 ? shown / label.offsetWidth : 1;
+        const value = String(Math.round(Math.min(Math.max(scale, 0.2), 3) * 1000) / 1000);
+        if (label.style.getPropertyValue('--sh-logo-scale') !== value)
+            label.style.setProperty('--sh-logo-scale', value);
+    }
+    catch { /* keep the last size */ }
     label.classList.toggle('sh-center', getComputedStyle(label).justifyContent === 'center');
     if (!logo) {
         logo = label.ownerDocument.createElement('img');
@@ -23419,6 +23439,8 @@ function SteamHomeLogos() {
                 el.remove();
             for (const el of doc.querySelectorAll('.sh-no-logo, .sh-center'))
                 el.classList.remove('sh-no-logo', 'sh-center');
+            for (const el of doc.querySelectorAll(STEAM_LABEL))
+                el.style.removeProperty('--sh-logo-scale');
         };
     }, [doc, steamHomeLogos]);
     return SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx("span", { ref: marker, style: { display: 'none' } }), steamHomeLogos !== false && SP_JSX.jsx("style", { children: STEAM_HOME_LOGO_CSS })] });
